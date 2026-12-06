@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guia de Testes Estatísticos ES</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: um instrumento de decisão para pesquisadores de ES, claro e técnico
+   IDEA o mapa de linha de metrô: cada pergunta é uma estação, o teste é o terminal
+   PICTURE a linha de estações no topo, com as respostas sob cada parada, e o cartão da pergunta atual
+   COLOUR azul profundo #0b2e59 em faixa, branco, azul-claro #d6e8ff para o percorrido, coral #ff6f59 para alertas
+   TYPE Inter Tight 700 + Inter
+   LAYOUT faixa verde com título e linha; abaixo pergunta (2/3) e resumo do estudo (1/3); no celular empilha */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b111c);--ink:light-dark(#0f1b2d,#e6ecf5);--mut:light-dark(#4f5d73,#9fb0c8);--line:light-dark(#d8dfe9,#26324a);--panel:light-dark(#f2f5fa,#131c2b);--band:light-dark(#0b2e59,#0a2342);--lime:#d6e8ff;--coral:#ff6f59;--acc:light-dark(#1d5fbf,#8cc4ff);--sel:light-dark(#eaf2fd,#172c4a);--code:light-dark(#f5f7fb,#080d16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,.opt:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--band);color:#fff}
+.top h1{font-size:clamp(30px,4.4vw,48px);max-width:18ch;text-wrap:balance}
+.top .lead{color:#d3e2f5;max-width:62ch;margin:12px 0 0}
+.toprow{display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap}
+.reset{background:transparent;color:#fff;border:1px solid #7d9cc9;border-radius:999px;padding:10px 18px;min-height:44px}
+.reset:hover{background:#163f78}
+.line{margin-top:28px;padding-bottom:6px}
+.stations{display:flex;list-style:none;margin:0;padding:8px 0 0;min-width:max-content}
+.st{position:relative;width:132px;padding-right:8px}
+.st::before{content:"";position:absolute;top:13px;left:14px;right:-14px;height:5px;background:#3a64a0}
+.st:last-child::before{display:none}
+.st.done::before{background:var(--lime)}
+.dot{position:relative;z-index:1;width:31px;height:31px;border-radius:50%;border:5px solid #3a64a0;background:var(--band);display:block;padding:0}
+.st.done .dot{border-color:var(--lime);background:var(--lime)}
+.st.cur .dot{border-color:var(--coral);background:#fff;box-shadow:0 0 0 5px rgba(255,111,89,.3)}
+.st button.dot:hover{transform:scale(1.1)}
+.st .nm{display:block;font:600 14px/1.25 "Inter Tight",sans-serif;margin-top:8px;color:#fff}
+.st .an{display:block;font-size:13px;line-height:1.3;color:#bccde6;margin-top:2px;max-width:120px}
+.st.next .nm{color:#9db6d8}
+</style>
+<header class="top band">
+  <div class="wrap">
+    <div class="toprow">
+      <div>
+        <h1>Qual teste estatístico o seu experimento pede?</h1>
+        <p class="lead">Responda sobre o delineamento, a variável resposta e a amostra. O guia checa a normalidade com você e chega ao teste, ao tamanho de efeito, ao código em R e Python e ao formato da planilha.</p>
+      </div>
+      <button class="reset" id="reset" type="button">Recomeçar</button>
+    </div>
+    <nav class="line scroll" aria-label="Etapas"><ol class="stations" id="stations"></ol></nav>
+  </div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:14px;padding:clamp(18px,2.6vw,32px);background:var(--bg)}
+.step-k{color:var(--mut);font-size:14px;margin:0 0 6px}
+.card h2{font-size:clamp(26px,3vw,34px);margin-bottom:10px;text-wrap:balance}
+.intro{color:var(--mut);margin:0 0 20px;max-width:68ch}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}
+.opt{display:block;border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;position:relative;background:var(--bg)}
+.opt:hover{border-color:var(--acc)}
+.opt input{position:absolute;opacity:0;width:1px;height:1px}
+.opt b{display:block;font:600 16px/1.3 "Inter Tight",sans-serif;padding-right:24px}
+.opt span{display:block;color:var(--mut);font-size:14px;margin-top:4px;line-height:1.4}
+.opt.on{border-color:var(--acc);background:var(--sel)}
+.opt.on::after{content:"";position:absolute;top:14px;right:14px;width:14px;height:14px;border-radius:50%;background:var(--acc)}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px 18px;margin-top:6px}
+.fld label{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.fld small{display:block;color:var(--mut);font-size:13px;margin-top:4px;line-height:1.35}
+.sub{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+.sub h3{font-size:19px;margin-bottom:10px}
+.ftab{width:100%;border-collapse:collapse}
+.ftab th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:0 8px 6px 0}
+.ftab td{padding:4px 8px 4px 0;vertical-align:top}
+.ftab td:last-child{width:52px}
+.x{width:44px;height:44px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px}
+.add{margin-top:10px;border:1px dashed var(--acc);background:transparent;color:var(--acc);border-radius:8px;padding:10px 16px;min-height:44px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px}
+.chk input{width:22px;height:22px;flex:none;margin-top:2px}
+.nav{display:flex;justify-content:space-between;gap:12px;margin-top:28px;flex-wrap:wrap;align-items:center}
+.btn{min-height:48px;padding:12px 22px;border-radius:999px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);font-weight:600}
+.btn.pri{background:var(--band);border-color:var(--band);color:#fff}
+.btn.pri:hover{background:#163f78}
+.btn:disabled{opacity:.35;cursor:default}
+.err{color:light-dark(#b3261e,#ff9b8c);font-weight:500;margin:0;flex-basis:100%}
+.note{border-left:4px solid var(--acc);background:var(--panel);padding:12px 16px;border-radius:0 10px 10px 0;margin:16px 0;font-size:15px}
+.note.warn{border-color:var(--coral)}
+.note p{margin:0 0 6px}.note p:last-child{margin:0}
+aside .card{background:var(--panel);border-color:transparent}
+aside h3{font-size:18px;margin-bottom:10px}
+.facts{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:15px}
+.facts dt{color:var(--mut)}
+.facts dd{margin:0;font-weight:500}
+.why{margin-top:18px;font-size:15px}
+.why p{margin:0 0 8px}
+@media(max-width:600px){.nav{position:sticky;bottom:0;background:var(--bg);padding:12px 0;margin-inline:-4px;border-top:1px solid var(--line)}}
+</style>
+<main class="band"><div class="wrap main">
+  <section class="card" id="panel" aria-live="polite"></section>
+  <aside>
+    <div class="card">
+      <h3>Seu estudo</h3>
+      <dl class="facts" id="facts"></dl>
+      <div class="why" id="why"></div>
+    </div>
+  </aside>
+</div></main>
+
+<style>
+.res-top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:760px){.res-top{grid-template-columns:minmax(0,1fr)}}
+.verdict{background:var(--band);color:#fff;border-radius:14px;padding:22px 24px}
+.verdict .k{color:#bccde6;font-size:14px;margin:0 0 6px}
+.verdict h3{font-size:clamp(26px,3.2vw,38px);color:#fff}
+.verdict p{margin:10px 0 0;color:#e2eaf6}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{background:var(--lime);color:#0b2e59;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
+.blk{margin-top:18px}
+.blk h4{font:600 16px/1.3 "Inter Tight",sans-serif;margin:0 0 6px}
+.blk ul{margin:0;padding-left:20px}.blk li{margin:3px 0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:26px;border-bottom:1px solid var(--line)}
+.tab{border:0;background:transparent;color:var(--mut);padding:12px 16px;min-height:44px;border-bottom:3px solid transparent;font-weight:600}
+.tab.on{color:var(--ink);border-color:var(--coral)}
+.pane{display:none;padding-top:16px}.pane.on{display:block}
+.codebox{position:relative}
+.codebox pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:16px;font:13.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:0;max-height:560px}
+.copy{position:absolute;top:8px;right:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 12px;min-height:36px;font-size:14px}
+.ptab{border-collapse:collapse;width:100%;font-size:15px}
+.ptab th,.ptab td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.ptab th{font-size:13px;color:var(--mut);font-weight:600}
+.ptab td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ptab code{font-size:14px;font-weight:600}
+</style>
+
+<style>
+.nres{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin-top:14px}
+.nr{border:1px solid var(--line);border-radius:12px;padding:12px}
+.nr b{font-family:"Inter Tight",sans-serif}
+.nr .v{font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
+.nr svg{width:100%;height:150px;display:block;margin-top:6px}
+.nr .ok{color:var(--acc);font-weight:600}.nr .bad{color:light-dark(#c0392b,#ff8f7d);font-weight:600}
+.paste{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.paste textarea{min-height:110px;font:14px/1.4 ui-monospace,Menlo,Consolas,monospace}
+.calc{margin-top:12px}
+</style>
+
+<style>
+.cat{border-top:1px solid var(--line)}
+.cat summary{cursor:pointer;font:700 clamp(22px,2.6vw,28px)/1.2 "Inter Tight",sans-serif;padding:6px 0;list-style-position:inside}
+.cat p{color:var(--mut);max-width:70ch}
+.ctab{border-collapse:collapse;width:100%;font-size:14.5px;margin-top:10px}
+.ctab th,.ctab td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.ctab th{font-size:13px;color:var(--mut);font-weight:600;background:var(--panel)}
+.ctab td:first-child{font-weight:600}
+.ctab code{font-size:13px}
+.foot{color:var(--mut);font-size:14px;margin-top:20px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-weight:500;font-size:12.5px}.stack td:empty{display:none}}
+</style>
+<section class="band cat"><div class="wrap">
+  <details id="catalogo">
+    <summary>Todos os testes que o guia cobre</summary>
+    <p>Referência rápida para consulta em aula ou na escrita do método. O tamanho de efeito vem ao lado porque, em ES, p-valor sem magnitude de efeito não sustenta conclusão (Kitchenham et al., 2017; Arcuri &amp; Briand, 2014).</p>
+    <div class="scroll"><table class="ctab stack" id="ctab"><thead><tr><th>Teste</th><th>Quando usar</th><th>Tamanho de efeito</th><th>R</th><th>Python</th></tr></thead><tbody></tbody></table></div>
+  </details>
+  <p class="foot">Os cálculos de Shapiro-Wilk (algoritmo AS R94 de Royston) e Brown-Forsythe rodam no seu navegador; nenhum dado sai da página. O guia apoia a decisão, mas não substitui a leitura dos pressupostos e o julgamento do pesquisador.</p>
+</div></section>
+
+<script>
+/*LOGIC-START*/
+const STAT = (() => {
+  function erfc(x) {
+    const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+    const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+    return x >= 0 ? r : 2 - r;
+  }
+  const pnorm = z => 0.5 * erfc(-z / Math.SQRT2);
+  function qnorm(p) {
+    if (p <= 0) return -Infinity; if (p >= 1) return Infinity;
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.3577518672690, -30.66479806614716, 2.506628277459239];
+    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    const pl = 0.02425; let q, r;
+    if (p < pl) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    if (p <= 1 - pl) { q = p - 0.5; r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); }
+    q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  function lgamma(x) {
+    const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+    if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lgamma(1 - x);
+    x -= 1; let a = c[0]; const t = x + g + 0.5;
+    for (let i = 1; i < 9; i++) a += c[i] / (x + i);
+    return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
+  }
+  function betacf(a, b, x) {
+    const FP = 1e-300; const qab = a + b, qap = a + 1, qam = a - 1;
+    let c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < FP) d = FP; d = 1 / d; let h = d;
+    for (let m = 1; m <= 400; m++) {
+      const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+      d = 1 + aa * d; if (Math.abs(d) < FP) d = FP; c = 1 + aa / c; if (Math.abs(c) < FP) c = FP; d = 1 / d; h *= d * c;
+      aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+      d = 1 + aa * d; if (Math.abs(d) < FP) d = FP; c = 1 + aa / c; if (Math.abs(c) < FP) c = FP; d = 1 / d;
+      const del = d * c; h *= del; if (Math.abs(del - 1) < 3e-14) break;
+    }
+    return h;
+  }
+  function ibeta(x, a, b) {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+    return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
+  }
+  const pF = (F, d1, d2) => 1 - ibeta(d1 * F / (d1 * F + d2), d1 / 2, d2 / 2);
+  const poly = (c, x) => c.reduce((s, ci, i) => s + ci * Math.pow(x, i), 0);
+  // Shapiro-Wilk, Royston (1995) AS R94 — mesma aproximação usada por R e SciPy
+  function shapiro(xin) {
+    const x = xin.slice().sort((p, q) => p - q), n = x.length;
+    if (n < 3) return { erro: 'São necessários ao menos 3 valores.' };
+    if (n > 5000) return { erro: 'Shapiro-Wilk vale até n = 5000; use Anderson-Darling e o gráfico Q-Q.' };
+    const range = x[n - 1] - x[0];
+    if (range < 1e-12) return { erro: 'Todos os valores são iguais.' };
+    const nn2 = Math.floor(n / 2), a = new Array(nn2 + 1).fill(0);
+    if (n === 3) a[1] = Math.SQRT1_2;
+    else {
+      const an25 = n + 0.25, m = [0]; let summ2 = 0;
+      for (let i = 1; i <= nn2; i++) { m[i] = qnorm((i - 0.375) / an25); summ2 += m[i] * m[i]; }
+      summ2 *= 2;
+      const ssumm2 = Math.sqrt(summ2), rsn = 1 / Math.sqrt(n);
+      const a1 = poly([0, 0.221157, -0.147981, -2.07119, 4.434685, -2.706056], rsn) - m[1] / ssumm2;
+      let i1, fac;
+      if (n > 5) {
+        i1 = 3;
+        const a2 = -m[2] / ssumm2 + poly([0, 0.042981, -0.293762, -1.752461, 5.682633, -3.582633], rsn);
+        fac = Math.sqrt((summ2 - 2 * m[1] * m[1] - 2 * m[2] * m[2]) / (1 - 2 * a1 * a1 - 2 * a2 * a2));
+        a[2] = a2;
+      } else {
+        i1 = 2; fac = Math.sqrt((summ2 - 2 * m[1] * m[1]) / (1 - 2 * a1 * a1));
+      }
+      a[1] = a1;
+      for (let i = i1; i <= nn2; i++) a[i] = -m[i] / fac;
+    }
+    const mean = x.reduce((s, v) => s + v, 0) / n;
+    let num = 0, ss = 0;
+    for (let i = 0; i < n; i++) ss += (x[i] - mean) ** 2;
+    for (let i = 1; i <= nn2; i++) num += a[i] * (x[n - i] - x[i - 1]);
+    let w = Math.min(1, (num * num) / ss);
+    const w1 = 1 - w;
+    let p;
+    if (n === 3) {
+      p = Math.max(0, 1.90985931710274 * (Math.asin(Math.sqrt(w)) - 1.04719755119660));
+      return { n, W: w, p };
+    }
+    let y = Math.log(w1), mu, s;
+    const xx = Math.log(n);
+    if (n <= 11) {
+      const gamma = poly([-2.273, 0.459], n);
+      if (y >= gamma) return { n, W: w, p: 1e-99 };
+      y = -Math.log(gamma - y);
+      mu = poly([0.544, -0.39978, 0.025054, -6.714e-4], n);
+      s = Math.exp(poly([1.3822, -0.77857, 0.062767, -0.0020322], n));
+    } else {
+      mu = poly([-1.5861, -0.31082, -0.083751, 0.0038915], xx);
+      s = Math.exp(poly([-0.4803, -0.082676, 0.0030302], xx));
+    }
+    p = 1 - pnorm((y - mu) / s);
+    return { n, W: w, p };
+  }
+  // Levene centrado na mediana (Brown-Forsythe)
+  function levene(groups) {
+    const med = g => { const s = g.slice().sort((p, q) => p - q), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+    const z = groups.map(g => { const m = med(g); return g.map(v => Math.abs(v - m)); });
+    const k = z.length, N = z.reduce((s, g) => s + g.length, 0);
+    const mi = z.map(g => g.reduce((s, v) => s + v, 0) / g.length);
+    const mm = z.flat().reduce((s, v) => s + v, 0) / N;
+    let num = 0, den = 0;
+    z.forEach((g, i) => { num += g.length * (mi[i] - mm) ** 2; g.forEach(v => { den += (v - mi[i]) ** 2; }); });
+    const F = ((N - k) / (k - 1)) * num / den;
+    return { F, df1: k - 1, df2: N - k, p: pF(F, k - 1, N - k) };
+  }
+  function parse(txt) {
+    const out = [];
+    String(txt || '').split(/[\s;]+/).forEach(tok => {
+      if (!tok) return;
+      if (/^-?\d+,\d+$/.test(tok)) { out.push(+tok.replace(',', '.')); return; }
+      tok.split(',').forEach(t => { if (t !== '' && isFinite(+t)) out.push(+t); });
+    });
+    return out;
+  }
+  return { pnorm, qnorm, shapiro, levene, parse, pF };
+})();
+
+const san = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+function nm(s, def) { let v = san(s) || def; if (/^[0-9]/.test(v)) v = 'v_' + v; return v; }
+const lv = s => { const a = String(s || '').split(',').map(t => t.trim().replace(/["']/g, '')).filter(Boolean); return a.length >= 2 ? a : ['A', 'B']; };
+const q = s => JSON.stringify(String(s));
+const lst = a => a.map(q).join(', ');
+
+function defaults() {
+  return {
+    estudo: '', unidade: 'participante', vd: 'tempo', nTotal: 24, alpha: '0.05',
+    objetivo: null, tipoVD: null,
+    modo: null, ref: '', fatores: [{ nome: 'tecnica', niveis: 'TDD, TLD', tipo: 'entre' }], nGrupo: 12, crossover: false,
+    nomeX: 'complexidade', tipoX: 'continua', nomeY: 'defeitos', tipoY: 'continua',
+    preditores: 'experiencia, tamanho_tarefa', agrupado: 'nao', grupoVar: 'projeto',
+    escala: null, nAval: 2, faltantes: false,
+    nItens: 8, prefixo: 'q',
+    survModo: null, tempoVar: 'dias_ate_correcao', eventoVar: 'corrigido', survGrupo: 'revisao', survNiveis: 'com_revisao, sem_revisao', covs: 'tamanho_patch',
+    normal: null, linear: null, homog: null, esp: null, dados: {}, tabela: ''
+  };
+}
+
+function fatoresDe(S) {
+  return (S.fatores || []).map((f, i) => ({ nome: nm(f.nome, 'fator' + (i + 1)), niveis: lv(f.niveis), tipo: f.tipo === 'intra' ? 'intra' : 'entre' }));
+}
+const isNum = t => t === 'continua' || t === 'contagem';
+const isCat = t => t === 'binaria' || t === 'nominal';
+
+function normCtx(S) {
+  if (S.objetivo === 'associar') return { modo: 'xy', grupos: [nm(S.nomeX, 'x'), nm(S.nomeY, 'y')], oque: 'cada uma das duas variáveis (e o gráfico de dispersão, para ver se a relação é linear)' };
+  if (S.objetivo === 'modelar') return { modo: 'res', grupos: ['resíduos'], oque: 'os resíduos do modelo de regressão, não a variável resposta crua' };
+  if (S.modo === 'ref') return { modo: 'grupos', grupos: ['amostra'], oque: 'a amostra inteira' };
+  const F = fatoresDe(S);
+  if (F.length === 1 && F[0].tipo === 'entre') return { modo: 'grupos', grupos: F[0].niveis, oque: 'cada grupo separadamente' };
+  if (F.length === 1 && F[0].niveis.length === 2 && !S.crossover) return { modo: 'pares', grupos: F[0].niveis, oque: 'as diferenças pareadas (' + F[0].niveis[0] + ' − ' + F[0].niveis[1] + ' de cada ' + (S.unidade || 'participante') + ')' };
+  return { modo: 'res', grupos: ['resíduos'], oque: 'os resíduos do modelo (ANOVA fatorial, de medidas repetidas ou misto), não cada grupo cru' };
+}
+function needNormal(S) {
+  if (S.objetivo === 'comparar') return isNum(S.tipoVD) && !!S.modo;
+  if (S.objetivo === 'associar') return S.tipoX === 'continua' && S.tipoY === 'continua';
+  if (S.objetivo === 'modelar') return S.tipoVD === 'continua';
+  return false;
+}
+function needHomog(S) {
+  if (S.objetivo !== 'comparar' || S.modo !== 'grupos' || S.normal !== 'sim' || S.crossover || !isNum(S.tipoVD)) return false;
+  return fatoresDe(S).some(f => f.tipo === 'entre');
+}
+function needEsp(S) {
+  if (S.objetivo === 'comparar') { const F = fatoresDe(S); return isCat(S.tipoVD) && S.modo === 'grupos' && F.length === 1 && F[0].tipo === 'entre'; }
+  if (S.objetivo === 'associar') return isCat(S.tipoX) && isCat(S.tipoY);
+  return false;
+}
+
+/* ---------- Recomendação ---------- */
+function hR(pk, extra) { const all = ['tidyverse'].concat(pk); return '# install.packages(c(' + all.concat(extra || []).map(q).join(', ') + '))\n' + all.map(p => 'library(' + p + ')').join('\n') + '\n\nd <- read_csv("dados.csv")\n'; }
+function hP(extra) { return 'import pandas as pd\nimport numpy as np\nimport pingouin as pg\nfrom scipy import stats\n' + (extra ? extra + '\n' : '') + '\nd = pd.read_csv("dados.csv")\n'; }
+const A12PY = `
+def a12(x, y):
+    """A12 de Vargha-Delaney: P(X > Y) + 0,5 P(X = Y)."""
+    x, y = np.asarray(x), np.asarray(y)
+    return ((x[:, None] > y).sum() + 0.5 * (x[:, None] == y).sum()) / (len(x) * len(y))
+`;
+const EF = {
+  d: 'd de Cohen / g de Hedges: 0,2 pequeno · 0,5 médio · 0,8 grande.',
+  a12: 'A12 de Vargha-Delaney (0,5 = sem efeito): 0,56 pequeno · 0,64 médio · 0,71 grande; δ de Cliff = 2·A12 − 1 (0,147 · 0,33 · 0,474).',
+  r: 'r = Z/√N (ou correlação rank-bisserial): 0,1 pequeno · 0,3 médio · 0,5 grande.',
+  eta: 'η² / ω² (ou η²p): 0,01 pequeno · 0,06 médio · 0,14 grande. Prefira ω², menos enviesado em amostras pequenas.',
+  eps: 'ε² (Kruskal-Wallis): 0,01 pequeno · 0,08 médio · 0,26 grande; reporte também δ de Cliff/A12 por par.',
+  w: 'W de Kendall: 0,1 pequeno · 0,3 médio · 0,5 grande.',
+  v: 'V de Cramér (φ em tabelas 2×2) e razão de chances (odds ratio) com IC95%. Para gl = 1: 0,1 · 0,3 · 0,5.',
+  or: 'Razão de chances (OR) com IC95%; em 2×2 também φ.',
+  rho: 'Coeficiente de correlação: |r| 0,1 pequeno · 0,3 médio · 0,5 grande. Reporte o IC95%.'
+};
+function rec(o) { return Object.assign({ porque: [], checks: [], efeito: '', posthoc: '', alt: [], avisos: [], refs: [], poder: null, chips: [] }, o); }
+
+function recomendar(S) {
+  const A = +S.alpha || 0.05, V = nm(S.vd, 'resposta'), ID = nm(S.unidade, 'participante'), t = S.tipoVD;
+  const c = { A, V, ID, t };
+  switch (S.objetivo) {
+    case 'comparar': return S.modo === 'ref' ? famRef(S, c) : famGrupos(S, c);
+    case 'associar': return famAssoc(S, c);
+    case 'modelar': return famModelo(S, c);
+    case 'sobrevivencia': return famSurv(S, c);
+    case 'concordancia': return famAval(S, c);
+    case 'confiabilidade': return famItens(S, c);
+  }
+  return null;
+}
+
+function famRef(S, c) {
+  const { V, ID, A, t } = c;
+  const cols = [[ID, 'identificador da unidade experimental'], [V, descVD(t)]];
+  if (t === 'binaria') {
+    const p0 = S.ref === '' ? 0.5 : +S.ref;
+    return rec({ nome: 'Teste binomial exato', linha: 'Compara a proporção de sucessos observada com uma proporção de referência (' + p0 + ').', chips: ['1 amostra', 'binária'],
+      porque: ['Uma única amostra e resposta binária (0/1).', 'O teste exato não depende de aproximação normal, adequado para amostras pequenas.'],
+      checks: ['Observações independentes.', 'Codifique sucesso = 1 e fracasso = 0.'], efeito: 'Proporção observada com IC95% (Clopper-Pearson) e diferença para a referência (h de Cohen).',
+      alt: ['Teste z de uma proporção (aproximação, n·p ≥ 10).'],
+      r: hR([]) + `x <- sum(d$${V} == 1)\nn <- nrow(d)\nbinom.test(x, n, p = ${p0})   # inclui IC95% exato\n`,
+      py: hP() + `x = int((d["${V}"] == 1).sum())\nres = stats.binomtest(x, len(d), p=${p0})\nprint(res.pvalue, x / len(d), res.proportion_ci(confidence_level=0.95))\n`,
+      cols, relato: `Um teste binomial exato indicou que a proporção de sucessos (__/__ = __; IC95% [__, __]) [diferiu / não diferiu] da referência de ${p0}, p = __.`, poder: null });
+  }
+  if (t === 'nominal') {
+    return rec({ nome: 'Qui-quadrado de aderência', linha: 'Testa se as frequências das categorias seguem as proporções esperadas.', chips: ['1 amostra', 'nominal'],
+      porque: ['Uma única amostra e resposta nominal com 3 ou mais categorias.'], checks: ['Frequência esperada ≥ 5 em cada categoria; senão, use o teste exato multinomial.', 'Observações independentes.'],
+      efeito: 'w de Cohen = √(χ²/N): 0,1 · 0,3 · 0,5.', alt: ['Teste exato multinomial (R: XNomial::xmulti) para amostras pequenas.'],
+      r: hR([]) + `tab <- table(d$${V})\ntab\nchisq.test(tab)                      # proporções iguais por padrão\n# chisq.test(tab, p = c(0.5, 0.3, 0.2))  # ou informe as esperadas\nsqrt(chisq.test(tab)$statistic / sum(tab))   # w de Cohen\n`,
+      py: hP() + `obs = d["${V}"].value_counts().sort_index()\nprint(obs)\nchi2, p = stats.chisquare(obs)          # f_exp=[...] para outras proporções\nprint(chi2, p, "w =", np.sqrt(chi2 / obs.sum()))\n`,
+      cols, relato: `As frequências das categorias de ${V} [diferiram / não diferiram] das esperadas, χ²(__) = __, p = __, w = __.` });
+  }
+  const ref = S.ref === '' ? 0 : +S.ref;
+  if (isNum(t) && S.normal === 'sim') {
+    return rec({ nome: 't de Student para uma amostra', linha: 'Compara a média da amostra com o valor de referência ' + ref + '.', chips: ['1 amostra', 'paramétrico'],
+      porque: ['Uma única amostra comparada a um valor fixo (por exemplo, meta de cobertura ou tempo de baseline publicado).', 'A amostra passou no teste de normalidade.'],
+      checks: ['Observações independentes.', 'Normalidade (verificada).', 'Sem outliers extremos (boxplot).'], efeito: EF.d + ' Aqui d = (média − referência)/DP.',
+      alt: ['Wilcoxon de uma amostra se houver outliers influentes.', 'TOST (equivalência) se o objetivo for mostrar que a média é equivalente à referência.'],
+      r: hR(['rstatix']) + `d %>% get_summary_stats(${V}, type = "mean_sd")\nt.test(d$${V}, mu = ${ref})\nd %>% cohens_d(${V} ~ 1, mu = ${ref})\n`,
+      py: hP() + `print(d["${V}"].describe())\nprint(pg.ttest(d["${V}"], ${ref}))   # t, gl, p, IC95%, d de Cohen e poder\n`,
+      cols, relato: `Um teste t para uma amostra indicou que a média de ${V} (M = __, DP = __) [diferiu / não diferiu] de ${ref}, t(__) = __, p = __, d = __, IC95% [__, __].`, poder: { tipo: 'um' } });
+  }
+  return rec({ nome: 'Wilcoxon de postos sinalizados (uma amostra)', linha: 'Compara a mediana (pseudomediana) da amostra com ' + ref + ' sem supor normalidade.', chips: ['1 amostra', 'não paramétrico'],
+    porque: [t === 'ordinal' ? 'A resposta é ordinal (por exemplo, Likert).' : 'A amostra não passou no teste de normalidade.', 'O teste usa postos das diferenças em relação à referência.'],
+    checks: ['Observações independentes.', 'Distribuição das diferenças aproximadamente simétrica; se não for, use o teste do sinal.'], efeito: EF.r,
+    alt: ['Teste do sinal (não exige simetria; menos poder).', 'Bootstrap do IC da mediana.'],
+    r: hR(['rstatix'], ['coin']) + `d %>% get_summary_stats(${V}, type = "median_iqr")\nwilcox.test(d$${V}, mu = ${ref}, exact = FALSE, conf.int = TRUE)\nd %>% wilcox_effsize(${V} ~ 1, mu = ${ref})\n`,
+    py: hP() + `print(d["${V}"].median())\nprint(pg.wilcoxon(d["${V}"] - ${ref}))   # W, p e correlação rank-bisserial (RBC)\n`,
+    cols, relato: `Um teste de Wilcoxon para uma amostra indicou que ${V} (Mdn = __) [diferiu / não diferiu] de ${ref}, V = __, p = __, r = __.`, poder: { tipo: 'um', np: true } });
+}
+
+function descVD(t) {
+  return { continua: 'valor numérico (ponto como separador decimal)', contagem: 'número inteiro ≥ 0', ordinal: 'código ordinal, ex.: 1 a 5 (Likert)', binaria: '1 = sucesso, 0 = fracasso', nominal: 'rótulo da categoria (texto)' }[t] || 'valor';
+}
+
+function famGrupos(S, c) {
+  const { V, ID, A, t } = c;
+  const F = fatoresDe(S);
+  const B = F.filter(f => f.tipo === 'entre'), W = F.filter(f => f.tipo === 'intra');
+  const cols = [[ID, 'identificador da unidade (repete-se nas linhas da mesma unidade se houver medidas repetidas)']]
+    .concat(F.map(f => [f.nome, 'nível do fator: ' + f.niveis.join(' / ') + (f.tipo === 'intra' ? ' (intra-sujeitos)' : ' (entre-sujeitos)')]));
+  if (S.crossover && W.length) cols.push(['periodo', 'ordem em que o tratamento foi aplicado (1, 2, …)'], ['sequencia', 'sequência de tratamentos do participante, ex.: ' + W[0].niveis.join('-')]);
+  cols.push([V, descVD(t)]);
+  const facR = F.map(f => `d$${f.nome} <- factor(d$${f.nome}, levels = c(${lst(f.niveis)}))`).join('\n') + `\nd$${ID} <- factor(d$${ID})\n`;
+  if (S.crossover && W.length) return crossover(S, c, F, B, W, cols, facR);
+  if (F.length === 1) return umFator(S, c, F[0], cols, facR);
+  return fatorial(S, c, F, B, W, cols, facR);
+}
+
+function umFator(S, c, f, cols, facR) {
+  const { V, ID, A, t } = c, L = f.niveis, k = L.length, Fn = f.nome, intra = f.tipo === 'intra';
+  const par = isNum(t) && S.normal === 'sim';
+  const sel = (l) => `d.loc[d["${Fn}"] == ${q(l)}, "${V}"]`;
+  const chipD = intra ? 'intra-sujeitos' : 'grupos independentes';
+  // --- categóricas
+  if (isCat(t)) {
+    if (!intra) {
+      const fisher = S.esp === 'baixa';
+      return rec({ nome: fisher ? 'Teste exato de Fisher' : 'Qui-quadrado de independência', linha: 'Compara a distribuição de ' + V + ' entre ' + k + ' grupos independentes.', chips: [chipD, t, fisher ? 'exato' : 'aproximação χ²'],
+        porque: ['Resposta ' + (t === 'binaria' ? 'binária' : 'nominal') + ' e grupos independentes.', fisher ? 'Há frequências esperadas < 5, então a aproximação χ² não é confiável.' : 'As frequências esperadas são adequadas (≥ 5 em pelo menos 80% das células e nenhuma < 1).'],
+        checks: ['Cada unidade aparece em uma única célula.', 'Frequências esperadas (verificadas na etapa anterior).'], efeito: EF.v,
+        posthoc: k > 2 || t === 'nominal' ? 'Resíduos padronizados ajustados (|z| > 1,96 indica célula que se afasta) ou comparações par a par com correção de Holm.' : '',
+        alt: [fisher ? 'Qui-quadrado com p-valor por simulação de Monte Carlo (R: simulate.p.value = TRUE).' : 'Fisher exato, que é válido sempre (só mais custoso).', 'Regressão logística se quiser controlar covariáveis.'],
+        r: hR(['rstatix']) + facR + `tab <- table(d$${Fn}, d$${V})\ntab\n` + (fisher ? `fisher.test(tab${k > 2 || t === 'nominal' ? ', simulate.p.value = TRUE, B = 1e5' : ''})\n` : `res <- chisq.test(tab, correct = FALSE)\nres\nres$expected      # conferir esperadas\nres$stdres        # resíduos padronizados ajustados\n`) + `cramer_v(tab)\n` + (k === 2 && t === 'binaria' ? `fisher.test(tab)$estimate   # odds ratio com IC95%\n` : ''),
+        py: hP() + `tab = pd.crosstab(d["${Fn}"], d["${V}"])\nprint(tab)\n` + (fisher && k === 2 && t === 'binaria' ? `print(stats.fisher_exact(tab))          # (odds ratio, p)\n` : `chi2, p, gl, esp = stats.chi2_contingency(tab, correction=False)\nprint(chi2, gl, p)\nprint(esp)                               # conferir esperadas\n`) + `print("V de Cramér =", stats.contingency.association(tab, method="cramer"))\n` + (fisher && !(k === 2 && t === 'binaria') ? `# Fisher r×c: use R (fisher.test) ou o p-valor por permutação abaixo\nres = stats.chi2_contingency(tab, correction=False)\n` : ''),
+        cols, relato: `A proporção de ${V} [diferiu / não diferiu] entre os grupos de ${Fn}, ${fisher ? 'teste exato de Fisher' : 'χ²(__, N = __) = __'}, p = __, V de Cramér = __.` });
+    }
+    if (t === 'binaria' && k === 2) {
+      return rec({ nome: 'Teste de McNemar', linha: 'Compara proporções pareadas (cada ' + (S.unidade || 'participante') + ' em ' + L.join(' e ') + ').', chips: [chipD, 'binária', 'pareado'],
+        porque: ['Resposta binária medida duas vezes na mesma unidade.', 'O teste usa apenas os pares discordantes (sucesso em um, fracasso no outro).'],
+        checks: ['Pares completos.', 'Com menos de 25 pares discordantes, use a versão exata.'], efeito: 'Razão de chances pareada = b/c (pares discordantes) com IC95%; diferença de proporções.',
+        alt: ['Regressão logística mista (GLMM) se houver covariáveis ou ordem.'],
+        r: hR([]) + facR + `w <- d %>% pivot_wider(id_cols = ${ID}, names_from = ${Fn}, values_from = ${V})\ntab <- table(w[[${q(L[0])}]], w[[${q(L[1])}]])\ntab\nmcnemar.test(tab)\nb <- tab["1", "0"]; c_ <- tab["0", "1"]\nbinom.test(b, b + c_)              # versão exata\nb / c_                             # OR pareado\n`,
+        py: hP('from statsmodels.stats.contingency_tables import mcnemar') + `w = d.pivot(index="${ID}", columns="${Fn}", values="${V}")\ntab = pd.crosstab(w[${q(L[0])}], w[${q(L[1])}])\nprint(tab)\nprint(mcnemar(tab, exact=True))\n`,
+        cols, relato: `Um teste de McNemar indicou que a proporção de ${V} [diferiu / não diferiu] entre ${L[0]} (__%) e ${L[1]} (__%), χ²(1) = __ (ou exato: p = __), OR = __.` });
+    }
+    if (t === 'binaria') {
+      return rec({ nome: 'Q de Cochran', linha: 'Compara proporções de sucesso em ' + k + ' condições medidas na mesma unidade.', chips: [chipD, 'binária', k + ' condições'],
+        porque: ['Resposta binária, mesma unidade em todas as condições.'], checks: ['Dados completos por unidade.'], efeito: 'Diferenças de proporção por par; η de Serlin (η²Q = Q/(N(k−1))).',
+        posthoc: 'McNemar par a par com correção de Holm.', alt: ['GLMM logístico: glmer(' + V + ' ~ ' + Fn + ' + (1|' + ID + '), family = binomial).'],
+        r: hR(['rstatix']) + facR + `cochran_qtest(d, ${V} ~ ${Fn} | ${ID})\npairwise_mcnemar_test(d, ${V} ~ ${Fn} | ${ID}, p.adjust.method = "holm")\n`,
+        py: hP('from itertools import combinations\nfrom statsmodels.stats.contingency_tables import mcnemar') + `print(pg.cochran(data=d, dv="${V}", within="${Fn}", subject="${ID}"))\nw = d.pivot(index="${ID}", columns="${Fn}", values="${V}")\npv = {}\nfor a, b in combinations(w.columns, 2):\n    pv[(a, b)] = mcnemar(pd.crosstab(w[a], w[b]), exact=True).pvalue\nprint(pg.multicomp(list(pv.values()), method="holm"), list(pv))\n`,
+        cols, relato: `Um teste Q de Cochran indicou diferença [significativa / não significativa] na proporção de ${V} entre as condições, Q(__) = __, p = __.` });
+    }
+    return rec({ nome: 'Regressão logística multinomial mista', linha: 'Resposta nominal medida repetidamente: modela a chance de cada categoria por condição, com efeito aleatório da unidade.', chips: [chipD, 'nominal'],
+      porque: ['Não há teste clássico simples para resposta nominal com 3+ categorias em medidas repetidas.', 'O modelo misto respeita a dependência entre medidas da mesma unidade.'],
+      checks: ['Pelo menos 10 eventos por categoria e parâmetro.', 'Se ' + k + ' = 2 condições, McNemar-Bowker (simetria) é uma alternativa simples.'], efeito: 'Razões de chances (exp(β)) por categoria em relação à referência.',
+      alt: ['Q de Cochran separado para cada categoria (dicotomizada), com Holm.', 'McNemar-Bowker para 2 condições: mcnemar.test(tabela k×k).'],
+      r: hR(['mclogit']) + facR + `d$${V} <- factor(d$${V})\n` + `m <- mblogit(${V} ~ ${Fn}, random = ~ 1 | ${ID}, data = d)\nsummary(m)\n`,
+      py: hP('import statsmodels.formula.api as smf') + `# Sem equivalente misto maduro em Python: MNLogit com erros-padrão agrupados por ${ID}\nd["${V}_cod"] = d["${V}"].astype("category").cat.codes\nm = smf.mnlogit("${V}_cod ~ C(${Fn})", d).fit(cov_type="cluster", cov_kwds={"groups": d["${ID}"].astype("category").cat.codes})\nprint(dict(enumerate(d["${V}"].astype("category").cat.categories)))\nprint(m.summary())\n`,
+      cols, relato: `Um modelo logístico multinomial misto indicou que ${Fn} [afetou / não afetou] a categoria de ${V} (razões de chances em relação a __).` });
+  }
+  // --- numéricas / ordinais
+  if (!intra && k === 2) {
+    if (par) {
+      const welch = S.homog === 'nao';
+      return rec({ nome: welch ? 't de Welch' : 't de Student (amostras independentes)', linha: 'Compara as médias de ' + V + ' entre ' + L.join(' e ') + '.', chips: [chipD, 'paramétrico', welch ? 'variâncias diferentes' : 'variâncias homogêneas'],
+        porque: ['Dois grupos independentes, resposta ' + (t === 'contagem' ? 'de contagem com distribuição aproximadamente normal' : 'contínua') + '.', 'Os dois grupos passaram no Shapiro-Wilk.', welch ? 'O teste de Levene indicou variâncias diferentes, então o t de Welch corrige os graus de liberdade.' : 'Variâncias homogêneas pelo teste de Levene. O t de Welch daria praticamente o mesmo resultado e é uma escolha segura por padrão.'],
+        checks: ['Independência entre unidades (cada ' + (S.unidade || 'participante') + ' em um só grupo).', 'Normalidade por grupo (verificada).', 'Homogeneidade de variâncias (verificada).'], efeito: EF.d + ' Reporte também A12 se o público for de ES empírica.',
+        alt: ['Mann-Whitney U se houver outliers influentes.', 'TOST (equivalência) se a hipótese for de que as técnicas são equivalentes.', 'Bootstrap do IC da diferença de médias.'],
+        r: hR(['rstatix']) + facR + `d %>% group_by(${Fn}) %>% get_summary_stats(${V}, type = "mean_sd")\nt.test(${V} ~ ${Fn}, data = d, var.equal = ${welch ? 'FALSE' : 'TRUE'})\nd %>% cohens_d(${V} ~ ${Fn}, var.equal = ${welch ? 'FALSE' : 'TRUE'}, hedges.correction = TRUE)\n`,
+        py: hP() + `a, b = ${sel(L[0])}, ${sel(L[1])}\nprint(a.describe(), b.describe())\nprint(pg.ttest(a, b, correction=${welch ? 'True' : 'False'}))      # t, gl, p, IC95%, d de Cohen, poder\nprint("g de Hedges =", pg.compute_effsize(a, b, eftype="hedges"))\n`,
+        cols, relato: `Um teste t ${welch ? 'de Welch' : 'de Student'} indicou que ${V} foi [maior / menor] em ${L[0]} (M = __, DP = __) do que em ${L[1]} (M = __, DP = __), t(__) = __, p = __, g de Hedges = __, IC95% da diferença [__, __].`, poder: { tipo: 'indep' } });
+    }
+    return rec({ nome: 'Mann-Whitney U (Wilcoxon de soma de postos)', linha: 'Compara as distribuições de ' + V + ' entre ' + L.join(' e ') + ' sem supor normalidade.', chips: [chipD, 'não paramétrico'],
+      porque: ['Dois grupos independentes.', t === 'ordinal' ? 'Resposta ordinal: médias não fazem sentido, postos sim.' : 'Pelo menos um grupo não passou no Shapiro-Wilk.', 'Em ES, Arcuri & Briand recomendam este teste com o A12 de Vargha-Delaney.'],
+      checks: ['Independência entre unidades.', 'Para afirmar diferença de medianas, as distribuições devem ter forma parecida; caso contrário, interprete como P(X > Y).'], efeito: EF.a12,
+      alt: ['Teste de Brunner-Munzel quando as variâncias diferem muito (R: brunnermunzel; SciPy: stats.brunnermunzel).', 'Bootstrap do IC da diferença de medianas.'],
+      r: hR(['rstatix', 'effsize']) + facR + `d %>% group_by(${Fn}) %>% get_summary_stats(${V}, type = "median_iqr")\nwilcox.test(${V} ~ ${Fn}, data = d, exact = FALSE, conf.int = TRUE)\nVD.A(${V} ~ ${Fn}, data = d)          # A12 de Vargha-Delaney\ncliff.delta(${V} ~ ${Fn}, data = d)   # delta de Cliff com IC95%\n`,
+      py: hP() + A12PY + `\na, b = ${sel(L[0])}, ${sel(L[1])}\nprint(a.median(), b.median())\nprint(pg.mwu(a, b))     # U, p, RBC e CLES\nA = a12(a, b)\nprint(f"A12 = {A:.3f}   delta de Cliff = {2 * A - 1:.3f}")\n`,
+      cols, relato: `Um teste de Mann-Whitney indicou que ${V} foi [maior / menor] em ${L[0]} (Mdn = __) do que em ${L[1]} (Mdn = __), U = __, p = __, com efeito A12 = __ (δ de Cliff = __, magnitude __).`, poder: { tipo: 'indep', np: true } });
+  }
+  if (!intra) {
+    if (par) {
+      const welch = S.homog === 'nao';
+      return rec({ nome: welch ? 'ANOVA de Welch (um fator)' : 'ANOVA de um fator', linha: 'Compara as médias de ' + V + ' entre ' + k + ' grupos independentes.', chips: [chipD, 'paramétrico', k + ' grupos'],
+        porque: [k + ' grupos independentes; vários testes t inflariam o erro tipo I.', 'Todos os grupos passaram no Shapiro-Wilk.', welch ? 'Variâncias heterogêneas (Levene), então a ANOVA de Welch é a correta.' : 'Variâncias homogêneas (Levene).'],
+        checks: ['Independência.', 'Normalidade por grupo (verificada).', 'Homogeneidade (verificada).'], efeito: EF.eta,
+        posthoc: welch ? 'Games-Howell (não supõe variâncias iguais).' : 'Tukey HSD (todas as comparações) ou Dunnett (contra um controle).',
+        alt: ['Kruskal-Wallis com outliers influentes.', 'Contrastes planejados, se as hipóteses forem específicas (mais poder do que post-hoc).'],
+        r: hR(['rstatix', 'effectsize']) + facR + `d %>% group_by(${Fn}) %>% get_summary_stats(${V}, type = "mean_sd")\n` + (welch ? `welch_anova_test(d, ${V} ~ ${Fn})\ngames_howell_test(d, ${V} ~ ${Fn})\n` : `anova_test(d, ${V} ~ ${Fn}, effect.size = "ges")\nomega_squared(aov(${V} ~ ${Fn}, data = d))\ntukey_hsd(d, ${V} ~ ${Fn})\n`),
+        py: hP() + (welch ? `print(pg.welch_anova(data=d, dv="${V}", between="${Fn}"))\nprint(pg.pairwise_gameshowell(data=d, dv="${V}", between="${Fn}"))\n` : `print(pg.anova(data=d, dv="${V}", between="${Fn}", detailed=True))   # np2 = eta² parcial\nprint(pg.pairwise_tukey(data=d, dv="${V}", between="${Fn}"))\n`),
+        cols, relato: `Uma ANOVA ${welch ? 'de Welch ' : ''}indicou efeito [significativo / não significativo] de ${Fn} sobre ${V}, F(__, __) = __, p = __, ω² = __. O post-hoc ${welch ? 'de Games-Howell' : 'de Tukey'} mostrou que __.`, poder: { tipo: 'anova', k } });
+    }
+    return rec({ nome: 'Kruskal-Wallis', linha: 'Compara ' + k + ' grupos independentes por postos.', chips: [chipD, 'não paramétrico', k + ' grupos'],
+      porque: [k + ' grupos independentes.', t === 'ordinal' ? 'Resposta ordinal.' : 'Pelo menos um grupo não passou no Shapiro-Wilk.'],
+      checks: ['Independência.', 'Formas de distribuição parecidas para interpretar como diferença de medianas.'], efeito: EF.eps,
+      posthoc: 'Teste de Dunn com correção de Holm; reporte A12/δ de Cliff para cada par.', alt: ['ANOVA com postos alinhados (ART), se houver mais fatores depois.', 'Regressão ordinal (clm) se a resposta for Likert.'],
+      r: hR(['rstatix', 'effsize']) + facR + `d %>% group_by(${Fn}) %>% get_summary_stats(${V}, type = "median_iqr")\nkruskal_test(d, ${V} ~ ${Fn})\nkruskal_effsize(d, ${V} ~ ${Fn})          # epsilon² (eta² baseado em H)\ndunn_test(d, ${V} ~ ${Fn}, p.adjust.method = "holm")\n# A12 por par, ex.:\nVD.A(${V} ~ ${Fn}, data = droplevels(filter(d, ${Fn} %in% c(${lst(L.slice(0, 2))}))))\n`,
+      py: hP('import scikit_posthocs as sp') + `res = pg.kruskal(data=d, dv="${V}", between="${Fn}")\nprint(res)\nH, n = res["H"].iloc[0], len(d)\nprint("epsilon² =", H * (n + 1) / (n**2 - 1))\nprint(sp.posthoc_dunn(d, val_col="${V}", group_col="${Fn}", p_adjust="holm"))\n`,
+      cols, relato: `Um teste de Kruskal-Wallis indicou diferença [significativa / não significativa] em ${V} entre os níveis de ${Fn}, H(__) = __, p = __, ε² = __. O teste de Dunn (Holm) mostrou que __ (A12 = __).` });
+  }
+  // intra-sujeitos
+  if (k === 2) {
+    if (par) {
+      return rec({ nome: 't pareado', linha: 'Compara as médias de ' + V + ' em ' + L.join(' e ') + ' na mesma unidade.', chips: [chipD, 'paramétrico', 'pareado'],
+        porque: ['Cada ' + (S.unidade || 'participante') + ' foi medido nas duas condições.', 'As diferenças pareadas passaram no Shapiro-Wilk.'],
+        checks: ['Pares completos.', 'Normalidade das diferenças (verificada).', 'Efeito de ordem controlado (contrabalanceamento). Se a ordem foi um fator do desenho, marque crossover.'], efeito: 'd de Cohen para medidas pareadas (dz = média das diferenças / DP das diferenças): 0,2 · 0,5 · 0,8.',
+        alt: ['Wilcoxon pareado com outliers influentes.', 'Modelo misto se houver dados faltantes.'],
+        r: hR(['rstatix']) + facR + `d <- arrange(d, ${ID})\nd %>% group_by(${Fn}) %>% get_summary_stats(${V}, type = "mean_sd")\nw <- d %>% pivot_wider(id_cols = ${ID}, names_from = ${Fn}, values_from = ${V})\nt.test(w[[${q(L[0])}]], w[[${q(L[1])}]], paired = TRUE)\nd %>% cohens_d(${V} ~ ${Fn}, paired = TRUE)\n`,
+        py: hP() + `w = d.pivot(index="${ID}", columns="${Fn}", values="${V}")\nprint(w.describe())\nprint(pg.ttest(w[${q(L[0])}], w[${q(L[1])}], paired=True))   # t, gl, p, IC95%, d de Cohen\n`,
+        cols, relato: `Um teste t pareado indicou que ${V} foi [maior / menor] em ${L[0]} (M = __) do que em ${L[1]} (M = __), t(__) = __, p = __, dz = __.`, poder: { tipo: 'par' } });
+    }
+    return rec({ nome: 'Wilcoxon pareado (postos sinalizados)', linha: 'Compara ' + L.join(' e ') + ' na mesma unidade sem supor normalidade.', chips: [chipD, 'não paramétrico', 'pareado'],
+      porque: ['Mesma unidade nas duas condições.', t === 'ordinal' ? 'Resposta ordinal.' : 'As diferenças pareadas não passaram no Shapiro-Wilk.'],
+      checks: ['Pares completos.', 'Diferenças aproximadamente simétricas; se forem muito assimétricas, use o teste do sinal.', 'Muitos empates (comum em Likert) reduzem o poder.'], efeito: EF.r,
+      alt: ['Teste do sinal (sem simetria).', 'Modelo ordinal misto (CLMM) para Likert.'],
+      r: hR(['rstatix'], ['coin']) + facR + `d <- arrange(d, ${ID})\nd %>% group_by(${Fn}) %>% get_summary_stats(${V}, type = "median_iqr")\nw <- d %>% pivot_wider(id_cols = ${ID}, names_from = ${Fn}, values_from = ${V})\nwilcox.test(w[[${q(L[0])}]], w[[${q(L[1])}]], paired = TRUE, exact = FALSE, conf.int = TRUE)\nd %>% wilcox_effsize(${V} ~ ${Fn}, paired = TRUE)\nd %>% sign_test(${V} ~ ${Fn})     # alternativa sem simetria\n`,
+      py: hP() + `w = d.pivot(index="${ID}", columns="${Fn}", values="${V}")\nprint(w.median())\nprint(pg.wilcoxon(w[${q(L[0])}], w[${q(L[1])}]))   # W, p e correlação rank-bisserial\n`,
+      cols, relato: `Um teste de Wilcoxon pareado indicou que ${V} [diferiu / não diferiu] entre ${L[0]} (Mdn = __) e ${L[1]} (Mdn = __), V = __, p = __, r = __.`, poder: { tipo: 'par', np: true } });
+  }
+  if (par) {
+    return rec({ nome: 'ANOVA de medidas repetidas', linha: 'Compara ' + k + ' condições medidas na mesma unidade.', chips: [chipD, 'paramétrico', k + ' condições'],
+      porque: ['Mesma unidade em ' + k + ' condições.', 'Resíduos aproximadamente normais.'],
+      checks: ['Esfericidade (teste de Mauchly). O código aplica Greenhouse-Geisser automaticamente quando ela é violada.', 'Dados completos; com faltantes, prefira modelo misto.'], efeito: 'η² generalizado (ges) ou η²p: 0,01 · 0,06 · 0,14.',
+      posthoc: 't pareados com correção de Holm (emmeans).', alt: ['Friedman se os resíduos não forem normais.', 'Modelo linear misto: lmer(' + V + ' ~ ' + Fn + ' + (1|' + ID + ')).'],
+      r: hR(['afex', 'emmeans']) + facR + `m <- aov_ez(id = "${ID}", dv = "${V}", data = d, within = "${Fn}")\nsummary(m)                       # inclui Mauchly e correções GG/HF\nnice(m, es = c("ges", "pes"))\npairs(emmeans(m, ~ ${Fn}), adjust = "holm")\n`,
+      py: hP() + `print(pg.sphericity(data=d, dv="${V}", within="${Fn}", subject="${ID}"))\nprint(pg.rm_anova(data=d, dv="${V}", within="${Fn}", subject="${ID}", correction=True, detailed=True))\nprint(pg.pairwise_tests(data=d, dv="${V}", within="${Fn}", subject="${ID}", padjust="holm"))\n`,
+      cols, relato: `Uma ANOVA de medidas repetidas (correção de Greenhouse-Geisser, ε = __) indicou efeito [significativo / não significativo] de ${Fn}, F(__, __) = __, p = __, η²G = __.`, poder: { tipo: 'anova', k } });
+  }
+  return rec({ nome: 'Teste de Friedman', linha: 'Compara ' + k + ' condições na mesma unidade por postos.', chips: [chipD, 'não paramétrico', k + ' condições'],
+    porque: ['Mesma unidade em ' + k + ' condições.', t === 'ordinal' ? 'Resposta ordinal.' : 'Resíduos não normais.'],
+    checks: ['Blocos (unidades) completos.'], efeito: EF.w,
+    posthoc: 'Wilcoxon pareado par a par com Holm, ou teste de Nemenyi/Conover.', alt: ['ART-ANOVA com (1|' + ID + ').', 'CLMM (modelo ordinal misto) para Likert.'],
+    r: hR(['rstatix']) + facR + `d %>% group_by(${Fn}) %>% get_summary_stats(${V}, type = "median_iqr")\nfriedman_test(d, ${V} ~ ${Fn} | ${ID})\nfriedman_effsize(d, ${V} ~ ${Fn} | ${ID})   # W de Kendall\nd %>% arrange(${ID}) %>% wilcox_test(${V} ~ ${Fn}, paired = TRUE, p.adjust.method = "holm")\n`,
+    py: hP('import scikit_posthocs as sp') + `print(pg.friedman(data=d, dv="${V}", within="${Fn}", subject="${ID}"))   # inclui W de Kendall\nprint(pg.pairwise_tests(data=d, dv="${V}", within="${Fn}", subject="${ID}", parametric=False, padjust="holm"))\nw = d.pivot(index="${ID}", columns="${Fn}", values="${V}")\nprint(sp.posthoc_nemenyi_friedman(w))\n`,
+    cols, relato: `Um teste de Friedman indicou diferença [significativa / não significativa] em ${V} entre as condições de ${Fn}, χ²(__) = __, p = __, W de Kendall = __.` });
+}
+
+function crossover(S, c, F, B, W, cols, facR) {
+  const { V, ID, t } = c, tr = W[0].nome;
+  const fixed = F.map(f => f.nome).join(' * ');
+  const pyFixed = F.map(f => 'C(' + f.nome + ')').join(' * ');
+  const base = ['Desenho crossover: cada unidade recebe os tratamentos em períodos diferentes, em sequências contrabalanceadas.', 'Vegas, Apa e Juristo (2016) mostram que, em ES, analisar crossover com teste t ou ANOVA simples ignora período e sequência e pode enviesar o resultado.'];
+  const pre = facR + `d$periodo <- factor(d$periodo)\nd$sequencia <- factor(d$sequencia)\n`;
+  if (t === 'ordinal') return rec({ nome: 'Modelo ordinal misto (CLMM) para crossover', linha: 'Resposta ordinal com tratamento, período e sequência como efeitos fixos e a unidade como efeito aleatório.', chips: ['crossover', 'ordinal', 'modelo misto'],
+    porque: base.concat(['Resposta ordinal (Likert): o CLMM respeita a ordem sem tratá-la como intervalar.']), checks: ['Odds proporcionais.', 'Pelo menos ~5 respostas por categoria.'], efeito: 'Razão de chances acumulada (exp(β)) do tratamento com IC95%.',
+    alt: ['ART-ANOVA com período e sequência.', 'Wilcoxon pareado apenas como análise de sensibilidade.'],
+    r: hR(['ordinal']) + pre + `d$${V} <- factor(d$${V}, ordered = TRUE)\nm <- clmm(${V} ~ ${fixed} + periodo + sequencia + (1 | ${ID}), data = d)\nsummary(m)\nexp(coef(m))\n`,
+    py: hP('import statsmodels.api as sm\nimport patsy') + `# Python não tem CLMM maduro: GEE ordinal com agrupamento por ${ID}\n# (os limiares fazem o papel do intercepto, por isso a coluna Intercept sai)\nX = patsy.dmatrix("${pyFixed} + C(periodo) + C(sequencia)", d, return_type="dataframe").drop(columns="Intercept")\nm = sm.OrdinalGEE(d["${V}"], X, groups=d["${ID}"]).fit()\nprint(m.summary())\n`,
+    cols, relato: `Um modelo ordinal misto (efeito aleatório de ${ID}; período e sequência como efeitos fixos) indicou que ${tr} [afetou / não afetou] ${V}, OR = __, IC95% [__, __], p = __.` });
+  if (isCat(t)) return rec({ nome: 'GLMM logístico para crossover', linha: 'Resposta ' + (t === 'binaria' ? 'binária' : 'nominal') + ' com tratamento, período e sequência fixos e a unidade aleatória.', chips: ['crossover', t, 'modelo misto'],
+    porque: base, checks: ['Pelo menos 10 eventos por parâmetro.', 'Sem separação completa.'], efeito: EF.or,
+    alt: ['McNemar como análise de sensibilidade (ignora período).'],
+    r: hR(['lme4', 'car']) + pre + `m <- glmer(${V} ~ ${fixed} + periodo + sequencia + (1 | ${ID}), family = binomial, data = d)\nsummary(m)\nAnova(m, type = 3)\nexp(fixef(m))\n`,
+    py: hP('import statsmodels.api as sm\nimport statsmodels.formula.api as smf') + `m = smf.gee("${V} ~ ${pyFixed} + C(periodo) + C(sequencia)", groups="${ID}", data=d, family=sm.families.Binomial()).fit()\nprint(m.summary())\nprint(np.exp(m.params))\n`,
+    cols, relato: `Um GLMM logístico (efeito aleatório de ${ID}) indicou que ${tr} [afetou / não afetou] a chance de ${V}, OR = __, IC95% [__, __], p = __.` });
+  const nonnorm = S.normal === 'nao';
+  return rec({ nome: nonnorm ? 'Modelo misto com transformação (crossover)' : 'Modelo linear misto (LMM) para crossover', linha: 'Tratamento, período e sequência como efeitos fixos; ' + ID + ' como efeito aleatório.', chips: ['crossover', 'modelo misto', nonnorm ? 'resíduos não normais' : 'resíduos normais'],
+    porque: base.concat([nonnorm ? 'Os resíduos não são normais: modele log(' + V + ') ou use um GLMM Gama (respostas positivas e assimétricas, como tempo e esforço).' : 'Resíduos aproximadamente normais.']),
+    checks: ['Resíduos normais e homocedásticos (gráficos do modelo).', 'Efeito de carry-over: o termo sequencia captura parte dele; períodos de washout ajudam.'], efeito: 'Diferença de médias estimada (emmeans) com IC95%; d = diferença / √(variância residual + variância da unidade).',
+    posthoc: 'emmeans com Holm, se houver mais de 2 tratamentos ou mais fatores.', alt: ['ART-ANOVA com período e sequência, se a transformação não resolver.', 'Análise Bayesiana (brms) para amostras pequenas.'],
+    r: hR(['lmerTest', 'emmeans']) + pre + (nonnorm ? `m <- lmer(log(${V}) ~ ${fixed} + periodo + sequencia + (1 | ${ID}), data = d)\n# alternativa: glmer(${V} ~ ... , family = Gamma(link = "log"))\n` : `m <- lmer(${V} ~ ${fixed} + periodo + sequencia + (1 | ${ID}), data = d)\n`) + `anova(m)                        # F com gl de Satterthwaite\nsummary(m)\nqqnorm(resid(m)); qqline(resid(m))\npairs(emmeans(m, ~ ${tr}), adjust = "holm")\n`,
+    py: hP('import statsmodels.formula.api as smf') + `m = smf.mixedlm("${nonnorm ? 'np.log(' + V + ')' : V} ~ ${pyFixed} + C(periodo) + C(sequencia)", d, groups=d["${ID}"]).fit(reml=True)\nprint(m.summary())\nprint(stats.shapiro(m.resid))\n`,
+    cols, relato: `Um modelo linear misto (efeito aleatório de ${ID}; período e sequência como efeitos fixos) indicou efeito [significativo / não significativo] de ${tr} sobre ${V}, F(__, __) = __, p = __; diferença estimada = __, IC95% [__, __].` });
+}
+
+function fatorial(S, c, F, B, W, cols, facR) {
+  const { V, ID, t } = c, nb = B.length, nw = W.length;
+  const fx = F.map(f => f.nome).join(' * ');
+  const pyfx = F.map(f => 'C(' + f.nome + ')').join(' * ');
+  const des = nw === 0 ? 'fatorial entre-sujeitos' : nb === 0 ? 'fatorial intra-sujeitos' : 'misto (split-plot)';
+  const rand = nw ? ` + (1 | ${ID})` : '';
+  const bw = `${nb ? `, between = c(${lst(B.map(f => f.nome))})` : ''}${nw ? `, within = c(${lst(W.map(f => f.nome))})` : ''}`;
+  if (isCat(t)) {
+    const bin = t === 'binaria';
+    return rec({ nome: bin ? (nw ? 'GLMM logístico' : 'Regressão logística fatorial') : (nw ? 'Logística multinomial mista' : 'Regressão logística multinomial'), linha: 'Efeitos principais e interações dos ' + F.length + ' fatores sobre ' + V + '.', chips: [des, t],
+      porque: ['Com 2 ou mais fatores, testes de contingência não separam efeitos principais e interações.', nw ? 'Há medidas repetidas, então a unidade entra como efeito aleatório.' : 'Todas as unidades são independentes.'],
+      checks: ['Pelo menos 10 eventos por parâmetro.', 'Sem separação completa (células com 0% ou 100%).'], efeito: EF.or, posthoc: 'emmeans na escala de probabilidade, com Holm.',
+      alt: nw ? ['GEE (equações de estimação generalizadas) para efeito populacional médio.'] : ['Qui-quadrado por estrato (Cochran-Mantel-Haenszel) para 2×2×K.'],
+      r: hR(bin ? ['lme4', 'car', 'emmeans'] : ['nnet', 'mclogit']) + facR + (bin ? (nw ? `m <- glmer(${V} ~ ${fx}${rand}, family = binomial, data = d)\n` : `m <- glm(${V} ~ ${fx}, family = binomial, data = d)\n`) + `Anova(m, type = 3)\nexp(${nw ? 'fixef' : 'coef'}(m))\nemmeans(m, pairwise ~ ${F[0].nome} | ${F[1].nome}, type = "response", adjust = "holm")\n` : `d$${V} <- factor(d$${V})\n` + (nw ? `m <- mblogit(${V} ~ ${fx}, random = ~ 1 | ${ID}, data = d)\n` : `m <- multinom(${V} ~ ${fx}, data = d)\n`) + `summary(m)\n`),
+      py: hP('import statsmodels.api as sm\nimport statsmodels.formula.api as smf') + (bin ? (nw ? `m = smf.gee("${V} ~ ${pyfx}", groups="${ID}", data=d, family=sm.families.Binomial()).fit()\n` : `m = smf.logit("${V} ~ ${pyfx}", data=d).fit()\n`) + `print(m.summary())\nprint(np.exp(m.params))\n` : `d["${V}_cod"] = d["${V}"].astype("category").cat.codes\nm = smf.mnlogit("${V}_cod ~ ${pyfx}", d).fit(${nw ? `cov_type="cluster", cov_kwds={"groups": d["${ID}"].astype("category").cat.codes}` : ''})\nprint(m.summary())\n`),
+      cols, relato: `Um modelo ${bin ? 'logístico' : 'multinomial'}${nw ? ' misto' : ''} indicou efeito [significativo / não significativo] de __ (χ²(__) = __, p = __, OR = __) e da interação __.` });
+  }
+  if (t === 'contagem' && S.normal === 'nao') {
+    return rec({ nome: nw ? 'GLMM binomial negativo' : 'GLM binomial negativo (ou Poisson)', linha: 'Modela a contagem ' + V + ' com efeitos principais e interações.', chips: [des, 'contagem'],
+      porque: ['Contagens (defeitos, falhas, commits) raramente são normais e têm variância que cresce com a média.', 'O modelo de contagem respeita isso sem transformar os dados.'],
+      checks: ['Superdispersão: se dispersão de Poisson > 1,5, use binomial negativa.', 'Excesso de zeros: considere modelo zero-inflado.', 'Inclua log(exposição) como offset se as unidades tiverem tamanhos diferentes (ex.: KLOC).'], efeito: 'Razão de taxas (rate ratio = exp(β)) com IC95%.',
+      posthoc: 'emmeans na escala de resposta, com Holm.', alt: ['ART-ANOVA.', 'Modelo zero-inflado (glmmTMB, ziformula = ~1).'],
+      r: hR(nw ? ['lme4', 'car', 'emmeans'] : ['car', 'emmeans']) + facR + `mp <- ${nw ? `glmer(${V} ~ ${fx}${rand}, family = poisson, data = d)` : `glm(${V} ~ ${fx}, family = poisson, data = d)`}\nsum(residuals(mp, type = "pearson")^2) / df.residual(mp)   # dispersão\nm <- ${nw ? `glmer.nb(${V} ~ ${fx}${rand}, data = d)` : `MASS::glm.nb(${V} ~ ${fx}, data = d)`}\nAnova(m, type = 3)\nexp(${nw ? 'fixef' : 'coef'}(m))     # razões de taxas\nemmeans(m, pairwise ~ ${F[0].nome} | ${F[1].nome}, type = "response", adjust = "holm")\n`,
+      py: hP('import statsmodels.api as sm\nimport statsmodels.formula.api as smf') + (nw ? `m = smf.gee("${V} ~ ${pyfx}", groups="${ID}", data=d, family=sm.families.NegativeBinomial()).fit()\n` : `m = smf.negativebinomial("${V} ~ ${pyfx}", data=d).fit()\n`) + `print(m.summary())\nprint(np.exp(m.params))\n`,
+      cols, relato: `Um modelo binomial negativo${nw ? ' misto' : ''} indicou efeito [significativo / não significativo] de __ sobre ${V}, χ²(__) = __, p = __, razão de taxas = __, IC95% [__, __].` });
+  }
+  if (isNum(t) && S.normal === 'sim') {
+    const nome = nw === 0 ? 'ANOVA fatorial' : nb === 0 ? 'ANOVA fatorial de medidas repetidas' : 'ANOVA mista (split-plot)';
+    let py;
+    const first2 = F.slice(0, 2);
+    if (nw === 0) py = `print(pg.anova(data=d, dv="${V}", between=[${lst(B.map(f => f.nome))}], ss_type=3, detailed=True))\nprint(pg.homoscedasticity(data=d, dv="${V}", group="${B[0].nome}"))\nprint(pg.pairwise_tests(data=d, dv="${V}", between=[${lst(first2.map(f => f.nome))}], padjust="holm"))\n`;
+    else if (nb === 0 && nw <= 2) py = `print(pg.rm_anova(data=d, dv="${V}", within=[${lst(W.map(f => f.nome))}], subject="${ID}", detailed=True))\nprint(pg.pairwise_tests(data=d, dv="${V}", within=[${lst(W.map(f => f.nome))}], subject="${ID}", padjust="holm"))\n`;
+    else if (nb === 1 && nw === 1) py = `print(pg.mixed_anova(data=d, dv="${V}", between="${B[0].nome}", within="${W[0].nome}", subject="${ID}", correction=True))\nprint(pg.pairwise_tests(data=d, dv="${V}", between="${B[0].nome}", within="${W[0].nome}", subject="${ID}", padjust="holm"))\n`;
+    else py = `# Mais fatores do que o pingouin suporta: modelo linear misto equivalente\nimport statsmodels.formula.api as smf\nm = smf.mixedlm("${V} ~ ${pyfx}", d, groups=d["${ID}"]).fit(reml=True)\nprint(m.summary())\n`;
+    return rec({ nome, linha: 'Efeitos principais e interações de ' + F.map(f => f.nome).join(' × ') + ' sobre ' + V + '.', chips: [des, 'paramétrico'],
+      porque: ['Dois ou mais fatores: a ANOVA fatorial separa efeitos principais e a interação (por exemplo, a técnica só ajuda os menos experientes).', 'Resíduos aproximadamente normais.'],
+      checks: [nb ? 'Homogeneidade entre células dos fatores entre-sujeitos (Levene).' : '', nw ? 'Esfericidade para fatores intra com 3+ níveis (o afex aplica Greenhouse-Geisser).' : '', 'Desenho desbalanceado: use soma de quadrados tipo III (o afex já usa).'].filter(Boolean),
+      efeito: 'η² generalizado (comparável entre desenhos) e η²p: 0,01 · 0,06 · 0,14.', posthoc: 'Se a interação for significativa, compare efeitos simples (um fator dentro de cada nível do outro) com emmeans e Holm; senão, interprete os efeitos principais.',
+      alt: ['Modelo linear misto (lmer), mais flexível com faltantes e desbalanceamento.', 'ART-ANOVA se os resíduos tiverem outliers.'],
+      r: hR(['afex', 'emmeans', 'rstatix']) + facR + `m <- aov_ez(id = "${ID}", dv = "${V}", data = d${bw})\nsummary(m)\nnice(m, es = c("ges", "pes"))\n` + (nb ? `d %>% levene_test(${V} ~ ${B.map(f => f.nome).join(' * ')})\n` : '') + `emmeans(m, pairwise ~ ${F[0].nome} | ${F[1].nome}, adjust = "holm")   # efeitos simples\nafex_plot(m, x = "${F[0].nome}", trace = "${F[1].nome}")\n`,
+      py: hP() + py, cols, relato: `Uma ${nome} indicou efeito principal [significativo / não significativo] de ${F[0].nome}, F(__, __) = __, p = __, η²G = __, de ${F[1].nome}, F(__, __) = __, p = __, e interação ${F[0].nome} × ${F[1].nome}, F(__, __) = __, p = __.` });
+  }
+  // ART
+  const artR = hR(['ARTool']) + facR + `m <- art(${V} ~ ${fx}${rand}, data = d)\nsummary(m)          # confira se as somas alinhadas são ~0\na <- anova(m)\na$eta2p <- a[["F"]] * a[["Df"]] / (a[["F"]] * a[["Df"]] + a[["Df.res"]])\na\nart.con(m, ${q(F[0].nome + ':' + F[1].nome)}, adjust = "holm")   # contrastes (efeitos simples)\n`;
+  let artPy;
+  if (F.length === 2 && ((nb === 2) || (nw === 2) || (nb === 1 && nw === 1))) {
+    const Af = nb === 1 ? B[0].nome : F[0].nome, Bf = nb === 1 ? W[0].nome : F[1].nome;
+    const call = nb === 2 ? `pg.anova(data=dd, dv="rank_art", between=["${Af}", "${Bf}"], detailed=True)` : nw === 2 ? `pg.rm_anova(data=dd, dv="rank_art", within=["${Af}", "${Bf}"], subject="${ID}", detailed=True)` : `pg.mixed_anova(data=dd, dv="rank_art", between="${Af}", within="${Bf}", subject="${ID}")`;
+    const inter = nb === 1 ? 'Interaction' : `${Af} * ${Bf}`;
+    artPy = hP() + `
+def alinhar(d, y, A, B):
+    """Aligned Rank Transform (Wobbrock et al., 2011) para 2 fatores."""
+    gm = d[y].mean()
+    cel = d.groupby([A, B])[y].transform("mean")
+    mA = d.groupby(A)[y].transform("mean")
+    mB = d.groupby(B)[y].transform("mean")
+    res = d[y] - cel
+    return {"${Af}": (res + mA - gm).rank(),
+            "${Bf}": (res + mB - gm).rank(),
+            "${inter}": (res + cel - mA - mB + gm).rank()}
+
+saida = []
+for efeito, r in alinhar(d, "${V}", "${Af}", "${Bf}").items():
+    dd = d.assign(rank_art=r)
+    tab = ${call}
+    saida.append(tab[tab["Source"] == efeito])    # cada ANOVA vale só para o seu efeito
+print(pd.concat(saida))
+`;
+  } else artPy = `# A ART em Python só está implementada aqui para exatamente 2 fatores.\n# Para ${F.length} fatores, rode o código R (ARTool) ou chame-o via rpy2.\n`;
+  return rec({ nome: 'ANOVA com postos alinhados (ART)', linha: 'Versão não paramétrica da ANOVA fatorial que testa efeitos principais e interações.', chips: [des, 'não paramétrico', t === 'ordinal' ? 'ordinal' : 'resíduos não normais'],
+    porque: ['Dois ou mais fatores e ' + (t === 'ordinal' ? 'resposta ordinal' : 'resíduos não normais') + '.', 'Kruskal-Wallis e Friedman não testam interações; a ART (Wobbrock et al., 2011) testa, e é padrão em estudos de IHC e ES.'],
+    checks: ['As somas das respostas alinhadas devem ser ~0 por efeito (summary(m) mostra).', 'Use art.con para contrastes; não use emmeans diretamente nos dados alinhados.'], efeito: 'η²p calculado a partir do F de cada efeito (no código); A12/δ de Cliff nas comparações par a par.',
+    posthoc: 'art.con com Holm; para interações, contrastes de diferenças (interaction = TRUE).', alt: [t === 'ordinal' ? 'Modelo ordinal (CLM/CLMM): ' + (nw ? 'clmm(' + V + ' ~ ' + fx + ' + (1|' + ID + '))' : 'clm(' + V + ' ~ ' + fx + ')') + '.' : 'Modelo misto com log(' + V + ') ou GLMM Gama.', 'Kruskal-Wallis/Friedman apenas para um fator de cada vez (sem interação).'],
+    r: artR, py: artPy, cols, relato: `Uma ANOVA com postos alinhados (ART) indicou efeito principal [significativo / não significativo] de ${F[0].nome}, F(__, __) = __, p = __, η²p = __, e interação ${F[0].nome} × ${F[1].nome}, F(__, __) = __, p = __.` });
+}
+
+function famAssoc(S, c) {
+  const X = nm(S.nomeX, 'x'), Y = nm(S.nomeY, 'y'), tx = S.tipoX, ty = S.tipoY, ID = c.ID;
+  const cols = [[ID, 'identificador da unidade'], [X, descVD(tx)], [Y, descVD(ty)]];
+  const typs = [tx, ty];
+  if (isCat(tx) && isCat(ty)) {
+    const fisher = S.esp === 'baixa';
+    return rec({ nome: fisher ? 'Teste exato de Fisher' : 'Qui-quadrado de independência', linha: 'Associação entre duas variáveis categóricas.', chips: ['associação', 'categóricas'],
+      porque: ['As duas variáveis são categóricas.', fisher ? 'Há frequências esperadas < 5.' : 'Frequências esperadas adequadas.'], checks: ['Cada unidade conta uma vez.'], efeito: EF.v,
+      alt: ['Fisher exato sempre é válido.', 'Regressão logística para controlar covariáveis.'],
+      r: hR(['rstatix']) + `tab <- table(d$${X}, d$${Y})\ntab\n${fisher ? 'fisher.test(tab, simulate.p.value = TRUE, B = 1e5)' : 'chisq.test(tab, correct = FALSE)'}\ncramer_v(tab)\n`,
+      py: hP() + `tab = pd.crosstab(d["${X}"], d["${Y}"])\nprint(tab)\n` + (fisher ? `if tab.shape == (2, 2):\n    print(stats.fisher_exact(tab))\n` : '') + `chi2, p, gl, esp = stats.chi2_contingency(tab, correction=False)\nprint(chi2, gl, p)\nprint("V de Cramér =", stats.contingency.association(tab, method="cramer"))\n`,
+      cols, relato: `Houve associação [significativa / não significativa] entre ${X} e ${Y}, ${fisher ? 'teste exato de Fisher' : 'χ²(__, N = __) = __'}, p = __, V de Cramér = __.` });
+  }
+  if (typs.includes('nominal')) {
+    const cat = tx === 'nominal' ? X : Y, num = tx === 'nominal' ? Y : X;
+    return rec({ nome: 'Kruskal-Wallis com ε² (associação nominal × ordenável)', linha: 'Uma variável nominal com uma ordenável é, na prática, comparação de grupos.', chips: ['associação', 'nominal × ordenável'],
+      porque: ['Correlação exige variáveis ordenáveis; com uma nominal, a pergunta vira: os níveis de ' + cat + ' diferem em ' + num + '?'], checks: ['Independência das unidades.'], efeito: EF.eps + ' Se ' + num + ' for normal, use ANOVA e η (razão de correlação).',
+      alt: ['ANOVA e η² se ' + num + ' for contínua e normal por grupo.'],
+      r: hR(['rstatix']) + `kruskal_test(d, ${num} ~ ${cat})\nkruskal_effsize(d, ${num} ~ ${cat})\n`,
+      py: hP() + `res = pg.kruskal(data=d, dv="${num}", between="${cat}")\nprint(res)\nH, n = res["H"].iloc[0], len(d)\nprint("epsilon² =", H * (n + 1) / (n**2 - 1))\n`,
+      cols, relato: `${num} [diferiu / não diferiu] entre as categorias de ${cat}, H(__) = __, p = __, ε² = __.` });
+  }
+  if (typs.includes('binaria')) {
+    const bi = tx === 'binaria' ? X : Y, ot = tx === 'binaria' ? Y : X, ott = tx === 'binaria' ? ty : tx;
+    if (ott === 'binaria') return null;
+    const pb = ott === 'continua';
+    return rec({ nome: pb ? 'Correlação ponto-bisserial' : 'Correlação rank-bisserial', linha: 'Associação entre a binária ' + bi + ' e ' + ot + '.', chips: ['associação', 'binária × ' + (pb ? 'contínua' : 'ordinal')],
+      porque: [pb ? 'A ponto-bisserial é a correlação de Pearson com uma variável 0/1 (equivale ao teste t).' : 'Com variável ordinal, a rank-bisserial (equivale ao Mann-Whitney) é a medida adequada.'],
+      checks: pb ? ['' + ot + ' aproximadamente normal em cada grupo de ' + bi + '; senão, use a rank-bisserial.'] : ['Independência das unidades.'], efeito: EF.rho,
+      alt: [pb ? 'Rank-bisserial / A12 se não houver normalidade.' : 'A12 de Vargha-Delaney (mesma informação em outra escala).'],
+      r: hR(pb ? [] : ['effsize']) + (pb ? `cor.test(d$${bi}, d$${ot})        # ponto-bisserial = Pearson com 0/1\n` : `wilcox.test(${ot} ~ ${bi}, data = d, exact = FALSE)\ncd <- cliff.delta(${ot} ~ ${bi}, data = d)\ncd              # rank-bisserial = delta de Cliff\n`),
+      py: hP() + (pb ? `print(stats.pointbiserialr(d["${bi}"], d["${ot}"]))\n` : `a, b = d.loc[d["${bi}"] == 1, "${ot}"], d.loc[d["${bi}"] == 0, "${ot}"]\nprint(pg.mwu(a, b))    # coluna RBC = rank-bisserial\n`),
+      cols, relato: `${pb ? 'A correlação ponto-bisserial' : 'A correlação rank-bisserial'} entre ${bi} e ${ot} foi r = __, p = __, IC95% [__, __].` });
+  }
+  const ord = typs.includes('ordinal');
+  const pear = !ord && S.normal === 'sim' && S.linear === 'sim';
+  const mono = !ord && S.linear === 'nao';
+  if (pear) return rec({ nome: 'Correlação de Pearson', linha: 'Força e direção da relação linear entre ' + X + ' e ' + Y + '.', chips: ['associação', 'paramétrico', 'linear'],
+    porque: ['As duas variáveis são contínuas, passaram no Shapiro-Wilk e a relação é linear.'], checks: ['Linearidade e ausência de outliers bivariados (gráfico de dispersão).', 'Homocedasticidade.'], efeito: EF.rho + ' r² é a proporção de variância compartilhada.',
+    alt: ['Spearman se houver outliers.', 'Regressão linear se uma variável for preditora da outra.'],
+    r: hR([]) + `ggplot(d, aes(${X}, ${Y})) + geom_point() + geom_smooth(method = "lm")\ncor.test(d$${X}, d$${Y}, method = "pearson")\n`,
+    py: hP() + `print(pg.corr(d["${X}"], d["${Y}"], method="pearson"))   # r, IC95%, p, BF10, poder\n`,
+    cols, relato: `Houve correlação [positiva / negativa] [forte / moderada / fraca] entre ${X} e ${Y}, r(__) = __, p = __, IC95% [__, __].` });
+  const kend = S.nTotal < 30;
+  return rec({ nome: kend ? 'Tau-b de Kendall' : 'Correlação de Spearman (ρ)', linha: 'Associação monotônica entre ' + X + ' e ' + Y + ' por postos.', chips: ['associação', 'não paramétrico', ord ? 'ordinal' : 'monotônica'],
+    porque: [ord ? 'Pelo menos uma variável é ordinal.' : mono ? 'A relação não é linear (mas parece monotônica).' : 'Pelo menos uma variável não passou no Shapiro-Wilk.', kend ? 'Com n < 30 e muitos empates (comum em Likert), o tau-b de Kendall tem IC mais confiável.' : 'Spearman é a escolha usual; Kendall tau-b é melhor com muitos empates.'],
+    checks: ['Relação monotônica (sempre cresce ou sempre decresce).', 'Se testar muitas correlações, corrija com Holm.'], efeito: EF.rho + (kend ? ' Valores de τ costumam ser menores que ρ para a mesma associação.' : ''),
+    alt: [kend ? 'Spearman.' : 'Tau-b de Kendall com muitos empates.', 'Pearson após transformação, se a relação ficar linear.'],
+    r: hR([]) + `ggplot(d, aes(${X}, ${Y})) + geom_jitter(width = .1, height = .1)\ncor.test(d$${X}, d$${Y}, method = "spearman", exact = FALSE)\ncor.test(d$${X}, d$${Y}, method = "kendall", exact = FALSE)   # tau-b\n`,
+    py: hP() + `print(pg.corr(d["${X}"], d["${Y}"], method="spearman"))\nprint(stats.kendalltau(d["${X}"], d["${Y}"]))     # tau-b por padrão\n`,
+    cols, relato: `Houve correlação [positiva / negativa] [forte / moderada / fraca] entre ${X} e ${Y}, ${kend ? 'τb' : 'ρ'} = __, p = __, IC95% [__, __].` });
+}
+
+function famModelo(S, c) {
+  const { V, ID, t } = c;
+  const P = String(S.preditores || '').split(',').map(s => nm(s, '')).filter(Boolean);
+  const Ps = P.length ? P : ['x1'];
+  const G = nm(S.grupoVar, 'projeto'), ag = S.agrupado === 'sim';
+  const f = Ps.join(' + '), fr = ag ? ` + (1 | ${G})` : '';
+  const cols = [[ID, 'identificador da observação']].concat(ag ? [[G, 'grupo a que a observação pertence (efeito aleatório)']] : []).concat([[V, descVD(t)]]).concat(Ps.map(p => [p, 'preditor (numérico, ou texto se categórico)']));
+  const agTxt = ag ? 'Observações agrupadas por ' + G + ' (várias por grupo): o efeito aleatório evita tratar dados dependentes como independentes.' : 'Observações independentes.';
+  const multi = 'Multicolinearidade: VIF < 5 (ideal < 2,5).';
+  const epv = 'Regra prática: pelo menos 10 a 15 observações (ou eventos) por preditor.';
+  if (t === 'continua') {
+    const nn = S.normal === 'nao';
+    if (!nn) return rec({ nome: ag ? 'Modelo linear misto (LMM)' : 'Regressão linear múltipla (MQO)', linha: 'Modela ' + V + ' a partir de ' + Ps.join(', ') + '.', chips: ['modelagem', 'contínua', ag ? 'agrupado' : 'independente'],
+      porque: ['Resposta contínua com resíduos aproximadamente normais.', agTxt],
+      checks: ['Linearidade (resíduos × ajustados sem padrão).', 'Homocedasticidade (Breusch-Pagan).', multi, epv, 'Pontos influentes (distância de Cook).'], efeito: 'Coeficientes padronizados com IC95%; R² ajustado' + (ag ? ' (R² marginal e condicional, pacote performance)' : '') + '; f² de Cohen: 0,02 · 0,15 · 0,35.',
+      alt: ['Erros-padrão robustos (HC3) se houver heterocedasticidade.', 'Regressão robusta (MASS::rlm) com outliers.'],
+      r: hR(ag ? ['lmerTest', 'performance'] : ['lmtest', 'car', 'performance'], ['see']) + (ag ? `m <- lmer(${V} ~ ${f}${fr}, data = d)\nsummary(m)\nconfint(m)\nr2(m)                 # R² marginal e condicional\ncheck_model(m)\n` : `m <- lm(${V} ~ ${f}, data = d)\nsummary(m); confint(m)\nshapiro.test(resid(m))\nbptest(m)             # Breusch-Pagan\nvif(m)\ncheck_model(m)        # painel de diagnóstico\n`),
+      py: hP('import statsmodels.formula.api as smf') + (ag ? `m = smf.mixedlm("${V} ~ ${f}", d, groups=d["${G}"]).fit(reml=True)\nprint(m.summary())\nprint(stats.shapiro(m.resid))\n` : `from statsmodels.stats.diagnostic import het_breuschpagan\nfrom statsmodels.stats.outliers_influence import variance_inflation_factor\nm = smf.ols("${V} ~ ${f}", data=d).fit()\nprint(m.summary())\nprint(stats.shapiro(m.resid))\nprint("Breusch-Pagan p =", het_breuschpagan(m.resid, m.model.exog)[1])\nX = m.model.exog\nprint({n: variance_inflation_factor(X, i) for i, n in enumerate(m.model.exog_names) if n != "Intercept"})\n# heterocedasticidade? -> m = smf.ols(...).fit(cov_type="HC3")\n`),
+      cols, relato: `O modelo ${ag ? 'linear misto' : 'de regressão linear'} explicou __% da variância de ${V} (R² ajustado = __). ${Ps[0]} foi preditor [significativo / não significativo], β = __, IC95% [__, __], p = __.` });
+    return rec({ nome: ag ? 'GLMM Gama (link log)' : 'GLM Gama (link log)', linha: 'Modela ' + V + ' positiva e assimétrica (comum em tempo, esforço, custo) sem exigir resíduos normais.', chips: ['modelagem', 'contínua assimétrica', ag ? 'agrupado' : 'independente'],
+      porque: ['Os resíduos do modelo linear não são normais.', 'Tempo e esforço em ES costumam ter assimetria à direita; o GLM Gama modela isso diretamente e os coeficientes viram razões multiplicativas.', agTxt],
+      checks: ['Resposta estritamente positiva.', multi, epv, 'Compare com o modelo em log(' + V + ') como análise de sensibilidade.'], efeito: 'exp(β) = mudança multiplicativa em ' + V + ' por unidade do preditor, com IC95%.',
+      alt: ['Regressão linear em log(' + V + ').', 'Regressão robusta (MASS::rlm) ou quantílica (quantreg::rq) para a mediana.'],
+      r: hR(ag ? ['lme4'] : ['performance']) + (ag ? `m <- glmer(${V} ~ ${f}${fr}, family = Gamma(link = "log"), data = d)\n` : `m <- glm(${V} ~ ${f}, family = Gamma(link = "log"), data = d)\n`) + `summary(m)\nexp(${ag ? 'fixef' : 'coef'}(m))        # efeitos multiplicativos\n# sensibilidade: lm(log(${V}) ~ ${f}, data = d)\n`,
+      py: hP('import statsmodels.api as sm\nimport statsmodels.formula.api as smf') + (ag ? `m = smf.gee("${V} ~ ${f}", groups="${G}", data=d, family=sm.families.Gamma(sm.families.links.Log())).fit()\n` : `m = smf.glm("${V} ~ ${f}", data=d, family=sm.families.Gamma(sm.families.links.Log())).fit()\n`) + `print(m.summary())\nprint(np.exp(m.params))\n`,
+      cols, relato: `Um GLM${ag ? 'M' : ''} Gama com link log indicou que cada unidade de ${Ps[0]} multiplicou ${V} por __ (IC95% [__, __], p = __).` });
+  }
+  if (t === 'contagem') return rec({ nome: ag ? 'GLMM de Poisson / binomial negativo' : 'Regressão de Poisson / binomial negativa', linha: 'Modela a contagem ' + V + ' (defeitos, falhas, commits).', chips: ['modelagem', 'contagem', ag ? 'agrupado' : 'independente'],
+    porque: ['Resposta de contagem (inteira ≥ 0).', 'Comece pela Poisson e troque para binomial negativa se houver superdispersão, o caso típico de defeitos por módulo.', agTxt],
+    checks: ['Dispersão = Σ resíduos de Pearson² / gl; > 1,5 indica binomial negativa.', 'Excesso de zeros: modelo zero-inflado ou hurdle.', 'Use offset(log(tamanho)) se as unidades têm exposição diferente (ex.: KLOC, horas).', multi], efeito: 'Razão de taxas (IRR = exp(β)) com IC95%.',
+    alt: ['Zero-inflado (pscl::zeroinfl ou glmmTMB).', 'Quasi-Poisson.'],
+    r: hR(ag ? ['lme4'] : ['performance']) + `mp <- ${ag ? `glmer(${V} ~ ${f}${fr}, family = poisson, data = d)` : `glm(${V} ~ ${f}, family = poisson, data = d)`}\nsum(residuals(mp, type = "pearson")^2) / df.residual(mp)   # dispersão\nm <- ${ag ? `glmer.nb(${V} ~ ${f}${fr}, data = d)` : `MASS::glm.nb(${V} ~ ${f}, data = d)`}\nsummary(m)\nexp(${ag ? 'fixef' : 'coef'}(m))     # IRR\n`,
+    py: hP('import statsmodels.api as sm\nimport statsmodels.formula.api as smf') + (ag ? `mp = smf.gee("${V} ~ ${f}", groups="${G}", data=d, family=sm.families.Poisson()).fit()\nm = smf.gee("${V} ~ ${f}", groups="${G}", data=d, family=sm.families.NegativeBinomial()).fit()\n` : `mp = smf.poisson("${V} ~ ${f}", data=d).fit()\nprint("dispersão =", (mp.resid_pearson**2).sum() / mp.df_resid)\nm = smf.negativebinomial("${V} ~ ${f}", data=d).fit()\n`) + `print(m.summary())\nprint(np.exp(m.params))\n`,
+    cols, relato: `Um modelo binomial negativo${ag ? ' misto' : ''} indicou que cada unidade de ${Ps[0]} multiplicou a taxa de ${V} por __ (IRR, IC95% [__, __], p = __).` });
+  if (t === 'binaria') return rec({ nome: ag ? 'Regressão logística mista (GLMM)' : 'Regressão logística', linha: 'Modela a probabilidade de ' + V + ' = 1.', chips: ['modelagem', 'binária', ag ? 'agrupado' : 'independente'],
+    porque: ['Resposta binária (ex.: commit introduz bug, build falha).', agTxt], checks: ['Pelo menos 10 eventos (o desfecho mais raro) por preditor.', multi, 'Sem separação completa.', 'Calibração e discriminação (AUC).'], efeito: 'Razão de chances (OR = exp(β)) com IC95%; AUC para poder preditivo.',
+    alt: ['Regressão de Firth (logistf) com eventos raros ou separação.', 'GEE para efeito populacional médio.'],
+    r: hR(ag ? ['lme4', 'performance'] : ['performance', 'car']) + (ag ? `m <- glmer(${V} ~ ${f}${fr}, family = binomial, data = d)\nsummary(m)\nexp(fixef(m))\n` : `m <- glm(${V} ~ ${f}, family = binomial, data = d)\nsummary(m)\nexp(cbind(OR = coef(m), confint(m)))\nvif(m)\n`) + `performance_hosmer(m)\nr2(m)\n`,
+    py: hP('import statsmodels.api as sm\nimport statsmodels.formula.api as smf') + (ag ? `m = smf.gee("${V} ~ ${f}", groups="${G}", data=d, family=sm.families.Binomial()).fit()\nprint(m.summary())\nprint(np.exp(m.params))\n` : `m = smf.logit("${V} ~ ${f}", data=d).fit()\nprint(m.summary())\nprint(np.exp(m.conf_int().assign(OR=m.params)))\n`),
+    cols, relato: `Uma regressão logística${ag ? ' mista' : ''} indicou que ${Ps[0]} [aumentou / reduziu] a chance de ${V}, OR = __, IC95% [__, __], p = __.` });
+  if (t === 'ordinal') return rec({ nome: ag ? 'Modelo ordinal misto (CLMM)' : 'Regressão logística ordinal (odds proporcionais)', linha: 'Modela a resposta ordinal ' + V + ' respeitando a ordem das categorias.', chips: ['modelagem', 'ordinal', ag ? 'agrupado' : 'independente'],
+    porque: ['Resposta ordinal (Likert, severidade): tratá-la como contínua supõe distâncias iguais entre categorias, o que raramente vale (Liddell & Kruschke, 2018).', agTxt],
+    checks: ['Odds proporcionais (teste nominal_test/scale_test no R).', 'Categorias com pouquíssimas respostas podem ser agrupadas.', multi], efeito: 'Razão de chances acumulada (exp(β)) com IC95%.',
+    alt: ['Modelo de odds parciais se a proporcionalidade falhar.', 'Regressão ordinal Bayesiana (brms, family = cumulative).'],
+    r: hR(['ordinal']) + `d$${V} <- factor(d$${V}, ordered = TRUE)\n` + (ag ? `m <- clmm(${V} ~ ${f}${fr}, data = d)\nsummary(m)\nexp(coef(m))\n` : `m <- clm(${V} ~ ${f}, data = d)\nsummary(m)\nexp(coef(m))\nnominal_test(m)       # odds proporcionais\n`),
+    py: hP('import statsmodels.formula.api as smf\nfrom statsmodels.miscmodels.ordinal_model import OrderedModel') + (ag ? `m = smf.ordinal_gee("${V} ~ 0 + ${f}", groups="${G}", data=d).fit()\nprint(m.summary())\n` : `m = OrderedModel.from_formula("${V} ~ 0 + ${f}", data=d, distr="logit").fit(method="bfgs", disp=False)\nprint(m.summary())\nprint(np.exp(m.params[:${Ps.length}]))   # OR dos preditores\n`),
+    cols, relato: `Um modelo logístico ordinal${ag ? ' misto' : ''} indicou que ${Ps[0]} [aumentou / reduziu] a chance de respostas mais altas de ${V}, OR = __, IC95% [__, __], p = __.` });
+  return rec({ nome: 'Regressão logística multinomial', linha: 'Modela a chance de cada categoria de ' + V + ' em relação a uma categoria de referência.', chips: ['modelagem', 'nominal'],
+    porque: ['Resposta nominal com 3 ou mais categorias sem ordem.', agTxt], checks: ['Independência de alternativas irrelevantes.', 'Pelo menos 10 casos por categoria e preditor.', multi], efeito: 'Razões de risco relativo (exp(β)) por categoria.',
+    alt: ag ? ['mclogit::mblogit com random = ~1|' + G + '.'] : ['Árvores/florestas se o objetivo for só predição.'],
+    r: hR(ag ? ['mclogit'] : ['nnet']) + `d$${V} <- factor(d$${V})\n` + (ag ? `m <- mblogit(${V} ~ ${f}, random = ~ 1 | ${G}, data = d)\n` : `d$${V} <- relevel(factor(d$${V}), ref = levels(factor(d$${V}))[1])\nm <- multinom(${V} ~ ${f}, data = d)\n`) + `summary(m)\nexp(coef(m))\n`,
+    py: hP('import statsmodels.formula.api as smf') + `d["${V}_cod"] = d["${V}"].astype("category").cat.codes\nprint(dict(enumerate(d["${V}"].astype("category").cat.categories)))\nm = smf.mnlogit("${V}_cod ~ ${f}", d).fit(${ag ? `cov_type="cluster", cov_kwds={"groups": d["${G}"].astype("category").cat.codes}` : ''})\nprint(m.summary())\nprint(np.exp(m.params))\n`,
+    cols, relato: `Um modelo logístico multinomial indicou que ${Ps[0]} [aumentou / reduziu] a chance de __ em relação a __, RRR = __, IC95% [__, __], p = __.` });
+}
+
+function famSurv(S, c) {
+  const T = nm(S.tempoVar, 'tempo'), E = nm(S.eventoVar, 'evento'), G = nm(S.survGrupo, 'grupo'), L = lv(S.survNiveis), ID = c.ID;
+  const C = String(S.covs || '').split(',').map(s => nm(s, '')).filter(Boolean);
+  const cols = [[ID, 'identificador'], [T, 'tempo observado até o evento ou até o fim da observação'], [E, '1 = evento ocorreu, 0 = censurado (não ocorreu até o fim)'], [G, 'grupo: ' + L.join(' / ')]].concat(C.map(x => [x, 'covariável']));
+  if (S.survModo === 'cox') return rec({ nome: 'Regressão de Cox (riscos proporcionais)', linha: 'Modela o risco do evento ao longo do tempo com ' + [G].concat(C).join(', ') + '.', chips: ['tempo até evento', 'censura', 'modelagem'],
+    porque: ['Tempo até um evento com censura (casos em que o evento não aconteceu até o fim da coleta).', 'Várias covariáveis ao mesmo tempo.'],
+    checks: ['Riscos proporcionais: resíduos de Schoenfeld (cox.zph) com p > α.', 'Censura não informativa.', 'Pelo menos 10 eventos por covariável.'], efeito: 'Razão de riscos (HR = exp(β)) com IC95%; concordância (C-index).',
+    alt: ['Modelo de tempo de falha acelerado (survreg) se os riscos não forem proporcionais.', 'Cox com termos dependentes do tempo.'],
+    r: hR(['survival']) + `d$${G} <- factor(d$${G}, levels = c(${lst(L)}))\nm <- coxph(Surv(${T}, ${E}) ~ ${[G].concat(C).join(' + ')}, data = d)\nsummary(m)           # HR = exp(coef)\ncox.zph(m)           # riscos proporcionais\n`,
+    py: hP('from lifelines import CoxPHFitter') + `X = pd.get_dummies(d[["${T}", "${E}", "${G}"${C.map(x => ', "' + x + '"').join('')}]], columns=["${G}"], drop_first=True, dtype=float)\ncph = CoxPHFitter().fit(X, duration_col="${T}", event_col="${E}")\ncph.print_summary()\ncph.check_assumptions(X, p_value_threshold=0.05)\n`,
+    cols, relato: `Um modelo de Cox indicou que ${G} [aumentou / reduziu] o risco de ${E}, HR = __, IC95% [__, __], p = __; a suposição de riscos proporcionais foi atendida (χ² global = __, p = __).` });
+  return rec({ nome: 'Kaplan-Meier com teste log-rank', linha: 'Compara as curvas de sobrevivência (tempo até ' + E + ') entre os grupos de ' + G + '.', chips: ['tempo até evento', 'censura', L.length + ' grupos'],
+    porque: ['Tempo até um evento com casos censurados: médias e testes t ignorariam quem ainda não teve o evento.', 'O log-rank compara as curvas inteiras.'],
+    checks: ['Censura não informativa.', 'Curvas que se cruzam reduzem o poder do log-rank; use Fleming-Harrington ou Cox com termo dependente do tempo.'], efeito: 'Medianas de tempo por grupo com IC95% e razão de riscos (via Cox).',
+    posthoc: L.length > 2 ? 'Log-rank par a par com Holm (survminer::pairwise_survdiff).' : '', alt: ['Regressão de Cox para controlar covariáveis.'],
+    r: hR(['survival', 'survminer']) + `d$${G} <- factor(d$${G}, levels = c(${lst(L)}))\nfit <- survfit(Surv(${T}, ${E}) ~ ${G}, data = d)\nfit                   # medianas e IC95%\nggsurvplot(fit, pval = TRUE, conf.int = TRUE, risk.table = TRUE)\nsurvdiff(Surv(${T}, ${E}) ~ ${G}, data = d)       # log-rank\n` + (L.length > 2 ? `pairwise_survdiff(Surv(${T}, ${E}) ~ ${G}, data = d, p.adjust.method = "holm")\n` : ''),
+    py: hP('from lifelines import KaplanMeierFitter\nfrom lifelines.statistics import multivariate_logrank_test') + `for g, sub in d.groupby("${G}"):\n    km = KaplanMeierFitter().fit(sub["${T}"], sub["${E}"], label=str(g))\n    print(g, "mediana =", km.median_survival_time_)\nprint(multivariate_logrank_test(d["${T}"], d["${G}"], d["${E}"]).summary)\n`,
+    cols, relato: `O tempo mediano até ${E} foi __ (IC95% [__, __]) em ${L[0]} e __ em ${L[1]}; o teste log-rank indicou diferença [significativa / não significativa] entre as curvas, χ²(__) = __, p = __.` });
+}
+
+function famAval(S, c) {
+  const k = Math.max(2, Math.min(20, Math.round(+S.nAval || 2))), es = S.escala || 'nominal', falt = !!S.faltantes;
+  const avs = Array.from({ length: k }, (_, i) => 'avaliador' + (i + 1));
+  const cols = [['item', 'unidade avaliada (estudo da RSL, trecho codificado, issue...)']].concat(avs.map(a => [a, es === 'continua' ? 'nota numérica' : es === 'ordinal' ? 'código ordinal (1, 2, 3...)' : 'código da categoria (use números: 1, 2, 3...)' + (falt ? '; célula vazia se não avaliou' : '')]));
+  const sel = `d[, c(${lst(avs)})]`, selP = `d[[${lst(avs)}]]`;
+  const krip = { nome: 'Alfa de Krippendorff', lvl: es === 'continua' ? 'interval' : es };
+  const kr = `kripp.alpha(t(as.matrix(${sel})), method = "${krip.lvl}")`;
+  const kp = `krippendorff.alpha(reliability_data=${selP}.T.values, level_of_measurement="${krip.lvl}")`;
+  const base = { cols, chips: ['concordância', k + ' avaliadores', es], formato: 'largo' };
+  if (es === 'continua') return rec(Object.assign(base, { nome: 'Coeficiente de correlação intraclasse (ICC)', linha: 'Concordância absoluta entre ' + k + ' avaliadores em notas numéricas.',
+    porque: ['Notas contínuas.', 'O ICC(2,1) (dois fatores, efeitos aleatórios, concordância absoluta, avaliador único) é o mais comum quando os avaliadores são uma amostra de possíveis avaliadores.'],
+    checks: ['Escolha e reporte o modelo (one-way/two-way), o tipo (consistência/concordância) e a unidade (única/média) (Koo & Li, 2016).'], efeito: 'ICC: < 0,5 pobre · 0,5–0,75 moderada · 0,75–0,9 boa · > 0,9 excelente (Koo & Li, 2016).',
+    alt: ['Bland-Altman para comparar dois métodos de medição.', 'Krippendorff α intervalar com dados faltantes.'],
+    r: hR(['irr']) + `icc(${sel}, model = "twoway", type = "agreement", unit = "single")\n` + (k === 2 ? `# Bland-Altman\ndif <- d$avaliador1 - d$avaliador2\nc(media = mean(dif), lim_inf = mean(dif) - 1.96 * sd(dif), lim_sup = mean(dif) + 1.96 * sd(dif))\n` : '') + (falt ? kr + '\n' : ''),
+    py: hP() + `longo = d.melt(id_vars="item", var_name="avaliador", value_name="nota")\nprint(pg.intraclass_corr(data=longo, targets="item", raters="avaliador", ratings="nota"))   # linha ICC2\n` + (k === 2 ? `pg.plot_blandaltman(d["avaliador1"], d["avaliador2"])\n` : ''),
+    relato: `A concordância entre os ${k} avaliadores foi [boa / moderada], ICC(2,1) = __, IC95% [__, __] (modelo de dois fatores, efeitos aleatórios, concordância absoluta).` }));
+  if (falt || (k > 2 && es === 'ordinal')) return rec(Object.assign(base, { nome: krip.nome, linha: 'Concordância entre ' + k + ' avaliadores com dados ' + es + 's' + (falt ? ' e faltantes' : '') + '.',
+    porque: [falt ? 'Nem todos os avaliadores classificaram todos os itens, e o α de Krippendorff aceita faltantes.' : 'Três ou mais avaliadores com escala ordinal.', 'Funciona para qualquer número de avaliadores e nível de medida.'],
+    checks: ['Codifique categorias como números.', 'Reporte o nível de medida usado (' + krip.lvl + ').'], efeito: 'α ≥ 0,80 confiável; 0,667–0,80 aceitável para conclusões provisórias (Krippendorff, 2004).',
+    alt: es === 'ordinal' ? ['W de Kendall (concordância de rankings): irr::kendall.'] : ['Kappa de Fleiss se não houver faltantes.'],
+    r: hR(['irr']) + kr + '\n' + (es === 'ordinal' ? `kendall(${sel}, correct = TRUE)   # W de Kendall\n` : ''),
+    py: hP('import krippendorff   # pip install krippendorff') + `print(${kp})\n`,
+    relato: `A concordância entre os avaliadores foi α de Krippendorff = __ (nível ${krip.lvl}), IC95% bootstrap [__, __].` }));
+  if (k === 2) {
+    const w = es === 'ordinal';
+    return rec(Object.assign(base, { nome: w ? 'Kappa de Cohen ponderado' : 'Kappa de Cohen', linha: 'Concordância entre 2 avaliadores corrigida pelo acaso.',
+      porque: ['Dois avaliadores e escala ' + es + '.', w ? 'A ponderação quadrática penaliza menos discordâncias entre categorias vizinhas.' : 'Corrige a concordância esperada por acaso.', 'Comum em seleção de estudos de RSL e codificação qualitativa em ES.'],
+      checks: ['Mesmos itens avaliados pelos dois.', 'Com categorias muito desbalanceadas, κ fica baixo mesmo com alta concordância (paradoxo do kappa); reporte também a % de concordância.'], efeito: 'κ: 0,21–0,40 razoável · 0,41–0,60 moderada · 0,61–0,80 substancial · > 0,80 quase perfeita (Landis & Koch, 1977).',
+      alt: ['α de Krippendorff.', 'AC1 de Gwet quando há prevalência muito desigual.'],
+      r: hR(['irr']) + `agree(${sel})                # % de concordância\nkappa2(${sel}${w ? ', weight = "squared"' : ''})\n`,
+      py: hP('from sklearn.metrics import cohen_kappa_score') + `print("concordância =", (d["avaliador1"] == d["avaliador2"]).mean())\nprint("kappa =", cohen_kappa_score(d["avaliador1"], d["avaliador2"]${w ? ', weights="quadratic"' : ''}))\n`,
+      relato: `A concordância entre os dois avaliadores foi κ${w ? ' ponderado' : ''} = __ (concordância bruta de __%), considerada __ segundo Landis e Koch (1977).` }));
+  }
+  return rec(Object.assign(base, { nome: 'Kappa de Fleiss', linha: 'Concordância entre ' + k + ' avaliadores em categorias nominais.',
+    porque: ['Três ou mais avaliadores, escala nominal, sem faltantes.'], checks: ['Cada item avaliado pelo mesmo número de avaliadores.'], efeito: 'κ: 0,41–0,60 moderada · 0,61–0,80 substancial · > 0,80 quase perfeita (Landis & Koch, 1977).',
+    alt: ['α de Krippendorff (aceita faltantes).'],
+    r: hR(['irr']) + `kappam.fleiss(${sel}, detail = TRUE)\n`,
+    py: hP('from statsmodels.stats.inter_rater import aggregate_raters, fleiss_kappa') + `tab, _ = aggregate_raters(${selP}.values)\nprint("kappa de Fleiss =", fleiss_kappa(tab, method="fleiss"))\n`,
+    relato: `A concordância entre os ${k} avaliadores foi κ de Fleiss = __, considerada __.` }));
+}
+
+function famItens(S, c) {
+  const k = Math.max(2, Math.min(60, Math.round(+S.nItens || 8))), p = nm(S.prefixo, 'q');
+  const it = Array.from({ length: k }, (_, i) => p + (i + 1));
+  const cols = [[c.ID, 'identificador do respondente']].concat(it.map(x => [x, 'resposta ao item (1 a 5); inverta itens negativos antes']));
+  return rec({ nome: 'Alfa de Cronbach e ômega de McDonald', linha: 'Consistência interna de uma escala de ' + k + ' itens.', chips: ['confiabilidade', k + ' itens'], formato: 'largo', cols,
+    porque: ['Itens Likert que pretendem medir um mesmo construto (ex.: facilidade de uso percebida no TAM).', 'O ômega é preferível quando as cargas fatoriais diferem entre itens (o alfa supõe cargas iguais).'],
+    checks: ['Itens com redação negativa invertidos.', 'Unidimensionalidade: rode uma análise fatorial confirmatória (lavaan) ou exploratória antes.', 'Pelo menos ~100 respondentes para AFC estável.'], efeito: 'α ou ω ≥ 0,70 aceitável · ≥ 0,80 bom · > 0,95 pode indicar itens redundantes.',
+    alt: ['AFC com lavaan para validade de construto (cargas, CFI, RMSEA).', 'Confiabilidade composta (CR) e variância média extraída (AVE) em modelos PLS-SEM.'],
+    r: hR(['psych', 'lavaan'], ['GPArotation']) + `itens <- d %>% select(${it.join(', ')})\npsych::alpha(itens)                 # alfa e "alfa se item excluído"\nomega(itens, nfactors = 1)\nfit <- cfa('F =~ ${it.join(' + ')}', data = d, ordered = TRUE)\nsummary(fit, fit.measures = TRUE, standardized = TRUE)\n`,
+    py: hP() + `itens = d[[${lst(it)}]]\nprint(pg.cronbach_alpha(data=itens))   # (alfa, IC95%)\n# ômega e AFC: use R (psych/lavaan) ou o pacote semopy em Python\n`,
+    relato: `A escala apresentou consistência interna [adequada], α de Cronbach = __ (IC95% [__, __]) e ω de McDonald = __.` });
+}
+
+/* ---------- Dados de exemplo ---------- */
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gerarCSV(S) {
+  const rnd = mulberry(20261206), z = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const pois = l => { const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= rnd(); } while (p > L); return k - 1; };
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  const NOM = ['logica', 'interface', 'desempenho'];
+  const val = (t, s, u) => {
+    if (t === 'continua') return (50 + 6 * s + u + 8 * z()).toFixed(1);
+    if (t === 'contagem') return pois(Math.max(0.3, 3 + 1.2 * s + u / 5));
+    if (t === 'ordinal') return cl(Math.round(3 + 0.6 * s + u / 8 + z()), 1, 5);
+    if (t === 'binaria') return rnd() < cl(0.35 + 0.18 * s + u / 40, 0.05, 0.95) ? 1 : 0;
+    return NOM[Math.floor(rnd() * 3 + (s > 0 && rnd() < 0.3 ? 1 : 0)) % 3];
+  };
+  const ID = nm(S.unidade, 'participante'), V = nm(S.vd, 'resposta');
+  const prod = arrs => arrs.reduce((acc, a) => acc.flatMap(x => a.map(y => x.concat([y]))), [[]]);
+  let head = [], rows = [];
+  const n = cl(Math.round(+S.nGrupo || 10), 2, 200), N = cl(Math.round(+S.nTotal || 20), 3, 500);
+  const pid = i => (ID.slice(0, 1).toUpperCase() || 'P') + String(i).padStart(2, '0');
+  if (S.objetivo === 'comparar' && S.modo === 'ref') {
+    head = [ID, V]; for (let i = 1; i <= N; i++) rows.push([pid(i), val(S.tipoVD, 0.3, 0)]);
+  } else if (S.objetivo === 'comparar') {
+    const F = fatoresDe(S), B = F.filter(f => f.tipo === 'entre'), W = F.filter(f => f.tipo === 'intra');
+    const cross = S.crossover && W.length > 0;
+    head = [ID].concat(F.map(f => f.nome)).concat(cross ? ['periodo', 'sequencia'] : []).concat([V]);
+    const cellsB = prod(B.map(f => f.niveis.map((l, i) => [f.nome, l, i])));
+    let combosW = prod(W.map(f => f.niveis.map((l, i) => [f.nome, l, i])));
+    let pc = 0;
+    cellsB.forEach(cb => {
+      for (let p = 0; p < n; p++) {
+        pc++; const u = W.length ? 6 * z() : 0;
+        let cw = combosW;
+        if (cross) { const L0 = W[0].niveis, r = pc % L0.length; const ord = L0.slice(r).concat(L0.slice(0, r)); cw = ord.map(l => combosW.find(cmb => cmb[0][1] === l)); }
+        const seq = cross ? cw.map(cmb => cmb[0][1]).join('-') : '';
+        cw.forEach((cmb, pi) => {
+          const all = cb.concat(cmb), map = {}; all.forEach(([nmf, l, i]) => { map[nmf] = [l, i]; });
+          const s = all.reduce((acc, x) => acc + x[2], 0);
+          rows.push([pid(pc)].concat(F.map(f => map[f.nome][0])).concat(cross ? [pi + 1, seq] : []).concat([val(S.tipoVD, s, u)]));
+        });
+      }
+    });
+  } else if (S.objetivo === 'associar') {
+    const X = nm(S.nomeX, 'x'), Y = nm(S.nomeY, 'y'); head = [ID, X, Y];
+    const map = (t, zz) => t === 'continua' ? (20 + 5 * zz).toFixed(1) : t === 'ordinal' ? cl(Math.round(3 + zz), 1, 5) : t === 'binaria' ? (zz > 0 ? 1 : 0) : NOM[zz < -0.4 ? 0 : zz < 0.4 ? 1 : 2];
+    for (let i = 1; i <= N; i++) { const a = z(), b = 0.55 * a + Math.sqrt(1 - 0.3025) * z(); rows.push([pid(i), map(S.tipoX, a), map(S.tipoY, b)]); }
+  } else if (S.objetivo === 'modelar') {
+    const P = String(S.preditores || '').split(',').map(s => nm(s, '')).filter(Boolean); const Ps = P.length ? P : ['x1'];
+    const ag = S.agrupado === 'sim', G = nm(S.grupoVar, 'projeto');
+    head = [ID].concat(ag ? [G] : []).concat([V]).concat(Ps);
+    const gu = [0, 0, 0, 0, 0, 0].map(() => 0.3 * z());
+    for (let i = 1; i <= N; i++) {
+      const xs = Ps.map(() => z()), g = i % 6, eta = 0.5 * xs[0] - 0.3 * (xs[1] || 0) + (ag ? gu[g] : 0);
+      let y; const t = S.tipoVD;
+      if (t === 'continua') y = (S.normal === 'nao' ? Math.exp(3 + 0.4 * eta + 0.5 * z()) : 40 + 8 * eta + 6 * z()).toFixed(1);
+      else if (t === 'contagem') y = pois(Math.exp(1 + 0.5 * eta));
+      else if (t === 'binaria') y = rnd() < 1 / (1 + Math.exp(-eta)) ? 1 : 0;
+      else if (t === 'ordinal') y = cl(Math.round(3 + eta + 0.8 * z()), 1, 5);
+      else y = NOM[eta + 0.6 * z() < -0.4 ? 0 : eta + 0.6 * z() < 0.4 ? 1 : 2];
+      rows.push([pid(i)].concat(ag ? ['P' + (g + 1)] : []).concat([y]).concat(xs.map(x => (10 + 3 * x).toFixed(1))));
+    }
+  } else if (S.objetivo === 'sobrevivencia') {
+    const L = lv(S.survNiveis), C = String(S.covs || '').split(',').map(s => nm(s, '')).filter(Boolean);
+    head = [ID, nm(S.tempoVar, 'tempo'), nm(S.eventoVar, 'evento'), nm(S.survGrupo, 'grupo')].concat(C);
+    for (let i = 1; i <= N; i++) { const gi = i % L.length, tt = -Math.log(rnd() + 1e-9) * (10 + 6 * gi), cens = rnd() < 0.2 || tt > 40; rows.push([pid(i), Math.max(1, Math.round(Math.min(tt, 40))), cens ? 0 : 1, L[gi]].concat(C.map(() => (50 + 20 * z()).toFixed(0)))); }
+  } else if (S.objetivo === 'concordancia') {
+    const k = Math.max(2, Math.min(20, Math.round(+S.nAval || 2))), es = S.escala || 'nominal';
+    head = ['item'].concat(Array.from({ length: k }, (_, i) => 'avaliador' + (i + 1)));
+    for (let i = 1; i <= N; i++) {
+      const base = es === 'continua' ? 50 + 12 * z() : es === 'ordinal' ? cl(Math.round(3 + 1.2 * z()), 1, 5) : 1 + Math.floor(rnd() * 3);
+      rows.push(['E' + String(i).padStart(2, '0')].concat(Array.from({ length: k }, () => {
+        if (S.faltantes && rnd() < 0.12) return '';
+        if (es === 'continua') return (base + 4 * z()).toFixed(1);
+        if (rnd() < 0.8) return base;
+        return es === 'ordinal' ? cl(base + (rnd() < 0.5 ? -1 : 1), 1, 5) : 1 + Math.floor(rnd() * 3);
+      })));
+    }
+  } else if (S.objetivo === 'confiabilidade') {
+    const k = Math.max(2, Math.min(60, Math.round(+S.nItens || 8))), p = nm(S.prefixo, 'q');
+    head = [ID].concat(Array.from({ length: k }, (_, i) => p + (i + 1)));
+    for (let i = 1; i <= N; i++) { const f = z(); rows.push([pid(i)].concat(Array.from({ length: k }, () => cl(Math.round(3 + 0.9 * f + 0.7 * z()), 1, 5)))); }
+  }
+  return [head].concat(rows).map(r => r.map(v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(',')).join('\n');
+}
+
+const CATALOGO = [
+  ['t de Student / Welch', '2 grupos independentes, resposta contínua normal', 'd de Cohen, g de Hedges', 't.test()', 'pg.ttest()'],
+  ['Mann-Whitney U', '2 grupos independentes, não normal ou ordinal', 'A12, δ de Cliff', 'wilcox.test(); effsize::VD.A()', 'pg.mwu()'],
+  ['t pareado', '2 condições na mesma unidade, diferenças normais', 'dz', 't.test(paired = TRUE)', 'pg.ttest(paired=True)'],
+  ['Wilcoxon pareado', '2 condições pareadas, não normal ou ordinal', 'r, rank-bisserial', 'wilcox.test(paired = TRUE)', 'pg.wilcoxon()'],
+  ['t / Wilcoxon de uma amostra', 'Amostra contra valor de referência', 'd, r', 't.test(mu =); wilcox.test(mu =)', 'pg.ttest(x, ref)'],
+  ['ANOVA de um fator', '3+ grupos independentes, normal, variâncias iguais', 'η², ω²', 'rstatix::anova_test()', 'pg.anova()'],
+  ['ANOVA de Welch', '3+ grupos, normal, variâncias diferentes', 'ω²', 'welch_anova_test()', 'pg.welch_anova()'],
+  ['Kruskal-Wallis', '3+ grupos independentes, não normal ou ordinal', 'ε²', 'kruskal_test(); dunn_test()', 'pg.kruskal(); sp.posthoc_dunn()'],
+  ['ANOVA de medidas repetidas', '3+ condições na mesma unidade, normal', 'η²G, η²p', 'afex::aov_ez(within =)', 'pg.rm_anova()'],
+  ['Friedman', '3+ condições pareadas, não normal ou ordinal', 'W de Kendall', 'friedman_test()', 'pg.friedman()'],
+  ['ANOVA fatorial / mista', '2+ fatores, resíduos normais', 'η²G, η²p', 'afex::aov_ez()', 'pg.anova(); pg.mixed_anova()'],
+  ['ART-ANOVA', '2+ fatores, não normal ou ordinal (com interações)', 'η²p', 'ARTool::art()', 'implementação no guia (2 fatores)'],
+  ['Modelo linear misto', 'Crossover, faltantes, dados aninhados', 'diferença estimada, R² marginal', 'lmerTest::lmer()', 'smf.mixedlm()'],
+  ['CLM / CLMM', 'Resposta ordinal (Likert) com fatores ou preditores', 'OR acumulada', 'ordinal::clm(); clmm()', 'OrderedModel; ordinal_gee'],
+  ['Qui-quadrado de independência', 'Duas variáveis categóricas, esperadas ≥ 5', 'V de Cramér, φ', 'chisq.test()', 'stats.chi2_contingency()'],
+  ['Fisher exato', 'Tabelas com esperadas < 5', 'OR', 'fisher.test()', 'stats.fisher_exact()'],
+  ['McNemar', 'Binária pareada, 2 condições', 'OR pareado', 'mcnemar.test()', 'statsmodels mcnemar()'],
+  ['Q de Cochran', 'Binária pareada, 3+ condições', 'η²Q', 'cochran_qtest()', 'pg.cochran()'],
+  ['Binomial exato / χ² de aderência', 'Proporção ou frequências contra referência', 'h, w de Cohen', 'binom.test(); chisq.test(p =)', 'stats.binomtest(); stats.chisquare()'],
+  ['Pearson', 'Duas contínuas, normais, relação linear', 'r, r²', 'cor.test()', 'pg.corr()'],
+  ['Spearman / Kendall τb', 'Relação monotônica, ordinal ou não normal', 'ρ, τ', 'cor.test(method =)', 'pg.corr(method="spearman")'],
+  ['Ponto-bisserial / rank-bisserial', 'Binária × contínua/ordinal', 'r', 'cor.test(); cliff.delta()', 'stats.pointbiserialr()'],
+  ['Regressão linear', 'Resposta contínua com vários preditores', 'β, R², f²', 'lm()', 'smf.ols()'],
+  ['GLM Gama', 'Resposta positiva e assimétrica (tempo, esforço)', 'exp(β)', 'glm(family = Gamma)', 'smf.glm(Gamma)'],
+  ['Poisson / binomial negativa', 'Contagens (defeitos, commits)', 'IRR', 'glm(poisson); MASS::glm.nb()', 'smf.negativebinomial()'],
+  ['Regressão logística', 'Resposta binária', 'OR, AUC', 'glm(binomial); lme4::glmer()', 'smf.logit(); smf.gee()'],
+  ['Logística multinomial', 'Resposta nominal com 3+ categorias', 'RRR', 'nnet::multinom()', 'smf.mnlogit()'],
+  ['Kaplan-Meier + log-rank', 'Tempo até evento com censura, comparar grupos', 'mediana, HR', 'survfit(); survdiff()', 'lifelines'],
+  ['Regressão de Cox', 'Tempo até evento com covariáveis', 'HR, C-index', 'coxph(); cox.zph()', 'CoxPHFitter'],
+  ['Kappa de Cohen (ponderado)', '2 avaliadores, nominal (ordinal)', 'κ', 'irr::kappa2()', 'cohen_kappa_score()'],
+  ['Kappa de Fleiss', '3+ avaliadores, nominal', 'κ', 'irr::kappam.fleiss()', 'statsmodels fleiss_kappa()'],
+  ['α de Krippendorff', 'Qualquer nº de avaliadores, faltantes', 'α', 'irr::kripp.alpha()', 'krippendorff.alpha()'],
+  ['ICC / Bland-Altman', 'Notas contínuas entre avaliadores ou métodos', 'ICC', 'irr::icc()', 'pg.intraclass_corr()'],
+  ['α de Cronbach / ω de McDonald', 'Consistência interna de questionário', 'α, ω', 'psych::alpha(); omega()', 'pg.cronbach_alpha()'],
+  ['Shapiro-Wilk', 'Normalidade (n ≤ 5000)', 'W', 'shapiro.test()', 'stats.shapiro()'],
+  ['Levene / Brown-Forsythe', 'Homogeneidade de variâncias', '—', 'rstatix::levene_test()', 'pg.homoscedasticity()']
+];
+/*LOGIC-END*/
+</script>
+
+<script>
+{
+const KEY = 'guia-testes-es-v1';
+let S = defaults(), cur = 'estudo', hist = [];
+try { const sv = JSON.parse(localStorage.getItem(KEY) || 'null'); if (sv && sv.S) { S = Object.assign(defaults(), sv.S); cur = sv.cur || 'estudo'; hist = sv.hist || []; } } catch (e) { }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ S, cur, hist })); } catch (e) { } };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const fmt = (v, d = 3) => (v == null || isNaN(v)) ? '—' : (v < 0.001 && d === 3 ? '< 0,001' : v.toFixed(d).replace('.', ','));
+const fp = p => p < 0.001 ? 'p < 0,001' : 'p = ' + fmt(p);
+const $ = id => document.getElementById(id);
+
+function opts(key, list) {
+  return '<div class="opts" role="radiogroup">' + list.map(([v, t, d]) => `<label class="opt${S[key] === v ? ' on' : ''}"><input type="radio" name="${key}" data-k="${key}" value="${v}"${S[key] === v ? ' checked' : ''}><b>${t}</b>${d ? '<span>' + d + '</span>' : ''}</label>`).join('') + '</div>';
+}
+function fld(key, label, help, type = 'text', extra = '') {
+  return `<div class="fld"><label for="f_${key}">${label}</label><input id="f_${key}" type="${type}" data-k="${key}" value="${esc(S[key])}" ${extra}>${help ? '<small>' + help + '</small>' : ''}</div>`;
+}
+const TIPOS = [['continua', 'Contínua'], ['ordinal', 'Ordinal'], ['binaria', 'Binária'], ['nominal', 'Nominal']];
+const selT = (key, id) => `<select id="${id}" data-k="${key}">${TIPOS.map(([v, t]) => `<option value="${v}"${S[key] === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+
+const STEPS = [
+  { id: 'estudo', t: 'Estudo', show: () => true, ans: () => 'n = ' + S.nTotal + ' · α = ' + S.alpha,
+    render: () => `<h2>Comece pelo básico do experimento</h2><p class="intro">Os nomes que você der aqui viram as colunas da planilha e as variáveis no código gerado.</p>
+    <div class="fields">${fld('estudo', 'Nome do estudo', 'Opcional.', 'text', 'placeholder="TDD vs. test-last em refatoração"')}
+    ${fld('unidade', 'Unidade experimental', 'Quem ou o que recebe o tratamento: participante, equipe, projeto, commit, tarefa.')}
+    ${fld('vd', 'Variável resposta (dependente)', 'O que você mede: tempo, defeitos, acurácia, nota SUS, aceitação.')}
+    ${fld('nTotal', 'Número total de unidades (n)', 'Total de participantes, projetos ou observações independentes.', 'number', 'min="3" inputmode="numeric"')}
+    <div class="fld"><label for="f_alpha">Nível de significância (α)</label><select id="f_alpha" data-k="alpha">${['0.01', '0.05', '0.10'].map(a => `<option${S.alpha === a ? ' selected' : ''}>${a}</option>`).join('')}</select><small>0,05 é o padrão; declare-o antes de coletar.</small></div></div>`,
+    why: '<p>Em ES a unidade experimental nem sempre é uma pessoa. Se o tratamento é aplicado ao projeto, o n é o número de projetos, mesmo que cada um tenha centenas de commits.</p>',
+    valid: () => (+S.nTotal >= 3 ? '' : 'Informe n ≥ 3.') || (san(S.vd) ? '' : 'Dê um nome à variável resposta.') },
+  { id: 'objetivo', t: 'Objetivo', show: () => true, ans: () => ({ comparar: 'Comparar', associar: 'Associação', modelar: 'Modelar', sobrevivencia: 'Tempo até evento', concordancia: 'Concordância', confiabilidade: 'Questionário' }[S.objetivo] || ''),
+    render: () => `<h2>O que o estudo quer responder?</h2><p class="intro">Escolha a pergunta principal. Se houver várias, rode o guia uma vez para cada.</p>` + opts('objetivo', [
+      ['comparar', 'Comparar tratamentos ou grupos', 'TDD vs. test-last; três ferramentas de revisão; antes e depois de um treinamento'],
+      ['associar', 'Associação entre duas variáveis', 'Complexidade ciclomática × defeitos; experiência × acerto'],
+      ['modelar', 'Modelar ou predizer com vários preditores', 'Esforço a partir de pontos de função; chance de um commit introduzir bug'],
+      ['sobrevivencia', 'Tempo até um evento', 'Tempo até corrigir um bug ou até um contribuidor abandonar o projeto, com casos ainda em aberto'],
+      ['concordancia', 'Concordância entre avaliadores', 'Seleção de estudos em RSL, codificação qualitativa, classificação de issues'],
+      ['confiabilidade', 'Consistência interna de questionário', 'Escalas Likert de TAM, UTAUT, satisfação, carga cognitiva (NASA-TLX)']]),
+    why: '<p>Comparar grupos, medir associação e modelar com covariáveis levam a famílias diferentes de testes. A escolha errada aqui é a fonte mais comum de análise inadequada.</p>',
+    valid: () => S.objetivo ? '' : 'Escolha um objetivo.' },
+  { id: 'vd', t: 'Resposta', show: () => S.objetivo === 'comparar' || S.objetivo === 'modelar', ans: () => ({ continua: 'Contínua', contagem: 'Contagem', ordinal: 'Ordinal', binaria: 'Binária', nominal: 'Nominal' }[S.tipoVD] || ''),
+    render: () => `<h2>Que tipo de dado é “${esc(S.vd)}”?</h2><p class="intro">O nível de medida decide se médias fazem sentido.</p>` + opts('tipoVD', [
+      ['continua', 'Contínua', 'Tempo em minutos, esforço em horas, LOC, cobertura %, escore SUS'],
+      ['contagem', 'Contagem', 'Número de defeitos, falhas de teste, commits, cliques'],
+      ['ordinal', 'Ordinal', 'Um item Likert de 1 a 5, severidade baixa/média/alta, ranking'],
+      ['binaria', 'Binária', 'Tarefa concluída sim/não, build passou, bug detectado'],
+      ['nominal', 'Nominal (3+ categorias)', 'Tipo de defeito, estratégia usada, linguagem escolhida']]),
+    why: '<p>Um único item Likert é ordinal: a distância entre “concordo” e “concordo totalmente” não é necessariamente a mesma que entre “neutro” e “concordo”. A soma ou média de vários itens de uma escala validada costuma ser tratada como contínua.</p>',
+    valid: () => S.tipoVD ? '' : 'Escolha o tipo de dado.' },
+  { id: 'vars', t: 'Variáveis', show: () => S.objetivo === 'associar', ans: () => S.nomeX + ' × ' + S.nomeY,
+    render: () => `<h2>Quais são as duas variáveis?</h2><p class="intro">Dê nome e tipo a cada uma. A ordem não importa para correlação.</p>
+    <div class="fields">${fld('nomeX', 'Variável X', '')}<div class="fld"><label for="f_tX">Tipo de X</label>${selT('tipoX', 'f_tX')}</div>
+    ${fld('nomeY', 'Variável Y', '')}<div class="fld"><label for="f_tY">Tipo de Y</label>${selT('tipoY', 'f_tY')}</div></div>
+    <div class="note"><p>Contagens (defeitos, commits) entram como contínuas aqui; a normalidade decide entre Pearson e Spearman.</p></div>`,
+    why: '<p>Correlação mede associação, não causa. Em mineração de repositórios, tamanho do módulo costuma confundir quase toda correlação com defeitos; considere modelar com o tamanho como covariável.</p>', valid: () => '' },
+  { id: 'aval', t: 'Avaliadores', show: () => S.objetivo === 'concordancia', ans: () => S.nAval + ' aval. · ' + (S.escala || ''),
+    render: () => `<h2>Como os avaliadores classificam?</h2><p class="intro">O n do estudo (${esc(S.nTotal)}) é o número de itens avaliados.</p>` + opts('escala', [
+      ['nominal', 'Categorias sem ordem', 'Incluir/excluir estudo, tipo de code smell, categoria de issue'],
+      ['ordinal', 'Categorias ordenadas', 'Severidade, qualidade do estudo (baixa/média/alta)'],
+      ['continua', 'Notas numéricas', 'Nota de 0 a 10, estimativa de esforço em horas']]) +
+      `<div class="fields" style="margin-top:16px">${fld('nAval', 'Número de avaliadores', '', 'number', 'min="2" max="20" inputmode="numeric"')}</div>
+      <label class="chk"><input type="checkbox" data-k="faltantes"${S.faltantes ? ' checked' : ''}><span>Há dados faltantes (nem todo avaliador classificou todos os itens).</span></label>`,
+    why: '<p>Kappa corrige a concordância esperada pelo acaso. Em RSL, reporte a concordância da seleção piloto e diga como as divergências foram resolvidas.</p>',
+    valid: () => S.escala ? (+S.nAval >= 2 ? '' : 'São necessários ao menos 2 avaliadores.') : 'Escolha a escala.' },
+  { id: 'itens', t: 'Itens', show: () => S.objetivo === 'confiabilidade', ans: () => S.nItens + ' itens',
+    render: () => `<h2>Como é o questionário?</h2><p class="intro">O n do estudo (${esc(S.nTotal)}) é o número de respondentes.</p><div class="fields">${fld('nItens', 'Número de itens da escala', 'Itens que medem o mesmo construto.', 'number', 'min="2" inputmode="numeric"')}${fld('prefixo', 'Prefixo das colunas', 'As colunas serão q1, q2, q3...')}</div>`,
+    why: '<p>Calcule a confiabilidade por construto, não do questionário inteiro: o TAM, por exemplo, tem utilidade percebida e facilidade de uso como escalas separadas.</p>', valid: () => +S.nItens >= 2 ? '' : 'Informe ao menos 2 itens.' },
+  { id: 'surv', t: 'Evento', show: () => S.objetivo === 'sobrevivencia', ans: () => ({ km: 'Comparar curvas', cox: 'Cox' }[S.survModo] || ''),
+    render: () => `<h2>Como é o tempo até o evento?</h2><p class="intro">Censura é quando o evento ainda não aconteceu ao final da coleta (bug ainda aberto). Esses casos entram na análise com evento = 0.</p>` + opts('survModo', [
+      ['km', 'Comparar grupos', 'Curvas de Kaplan-Meier e teste log-rank'], ['cox', 'Modelar com covariáveis', 'Regressão de Cox com grupo e outras variáveis']]) +
+      `<div class="fields" style="margin-top:16px">${fld('tempoVar', 'Coluna de tempo', '')}${fld('eventoVar', 'Coluna do evento (1/0)', '')}${fld('survGrupo', 'Variável de grupo', '')}${fld('survNiveis', 'Níveis do grupo', 'Separados por vírgula.')}${S.survModo === 'cox' ? fld('covs', 'Covariáveis', 'Separadas por vírgula.') : ''}</div>`,
+    why: '<p>Calcular a média do tempo só dos bugs já corrigidos subestima o tempo real e enviesa a comparação. A análise de sobrevivência usa a informação parcial dos casos censurados.</p>', valid: () => S.survModo ? '' : 'Escolha o tipo de análise.' },
+  { id: 'amostra', t: 'Comparação', show: () => S.objetivo === 'comparar', ans: () => ({ ref: '1 amostra', grupos: 'Grupos/condições' }[S.modo] || ''),
+    render: () => `<h2>Com o que você compara?</h2><p class="intro">A maior parte dos experimentos compara condições; às vezes compara-se uma amostra com um valor conhecido.</p>` + opts('modo', [
+      ['grupos', 'Entre tratamentos, grupos ou condições', 'Duas técnicas, três ferramentas, antes e depois, fatores combinados'],
+      ['ref', 'Uma amostra contra um valor de referência', 'Cobertura média contra a meta de 80%; taxa de sucesso contra 50%']]),
+    why: '<p>No vocabulário de Wohlin et al. (2012), os fatores são as variáveis independentes que você manipula, e os níveis são os tratamentos.</p>', valid: () => S.modo ? '' : 'Escolha uma opção.' },
+  { id: 'delin', t: 'Delineamento', show: () => S.objetivo === 'comparar' && !!S.modo, ans: () => S.modo === 'ref' ? 'ref. = ' + (S.ref === '' ? '—' : S.ref) : desenho(),
+    render: () => S.modo === 'ref' ? `<h2>Qual é o valor de referência?</h2><p class="intro">${S.tipoVD === 'binaria' ? 'Informe a proporção esperada de sucessos, entre 0 e 1.' : S.tipoVD === 'nominal' ? 'Deixe em branco para testar proporções iguais; o código mostra como informar outras.' : 'Informe o valor contra o qual a média ou mediana será comparada.'}</p><div class="fields">${fld('ref', 'Valor de referência', '', 'text', 'inputmode="decimal"')}</div>` :
+      `<h2>Como os tratamentos foram distribuídos?</h2><p class="intro">Liste os fatores. <b>Entre-sujeitos</b>: cada unidade recebe um só nível (grupos independentes). <b>Intra-sujeitos</b>: cada unidade passa por todos os níveis (medidas repetidas, pareado).</p>
+      <div class="scroll"><table class="ftab"><thead><tr><th>Fator</th><th>Níveis (separados por vírgula)</th><th>Tipo</th><th></th></tr></thead><tbody>${S.fatores.map((f, i) => `<tr><td><input aria-label="Nome do fator ${i + 1}" data-f="${i}" data-fk="nome" value="${esc(f.nome)}"></td><td><input aria-label="Níveis do fator ${i + 1}" data-f="${i}" data-fk="niveis" value="${esc(f.niveis)}"></td><td><select aria-label="Tipo do fator ${i + 1}" data-f="${i}" data-fk="tipo"><option value="entre"${f.tipo === 'entre' ? ' selected' : ''}>Entre-sujeitos</option><option value="intra"${f.tipo === 'intra' ? ' selected' : ''}>Intra-sujeitos</option></select></td><td>${S.fatores.length > 1 ? `<button class="x" type="button" data-act="rm" data-i="${i}" aria-label="Remover fator">×</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+      ${S.fatores.length < 4 ? '<button class="add" type="button" data-act="add">+ Adicionar fator</button>' : ''}
+      <div class="fields" style="margin-top:18px">${fld('nGrupo', 'Unidades por grupo (ou por célula)', 'Em desenho intra-sujeitos, é o número de participantes.', 'number', 'min="2" inputmode="numeric"')}</div>
+      ${S.fatores.some(f => f.tipo === 'intra') ? `<label class="chk"><input type="checkbox" data-k="crossover"${S.crossover ? ' checked' : ''}><span><b>Crossover:</b> a ordem dos tratamentos foi contrabalanceada em períodos e quero modelar período e sequência (recomendado por Vegas et al., 2016).</span></label>` : ''}`,
+    why: '<p>Desenhos intra-sujeitos (cada participante usa as duas técnicas) dão mais poder com menos gente, comum em ES com estudantes, mas exigem controlar aprendizado e ordem.</p><p>Com dois ou mais fatores, o interesse costuma estar na interação, por exemplo, a técnica só ajuda os menos experientes.</p>',
+    valid: () => {
+      if (S.modo === 'ref') { if (S.tipoVD === 'nominal') return ''; if (S.ref === '' || isNaN(+String(S.ref).replace(',', '.'))) return 'Informe um valor numérico.'; if (S.tipoVD === 'binaria' && (+S.ref <= 0 || +S.ref >= 1)) return 'A proporção deve estar entre 0 e 1.'; return ''; }
+      for (const f of S.fatores) { if (!san(f.nome)) return 'Dê nome a todos os fatores.'; if (String(f.niveis).split(',').filter(x => x.trim()).length < 2) return 'Cada fator precisa de ao menos 2 níveis.'; }
+      return +S.nGrupo >= 2 ? '' : 'Informe ao menos 2 unidades por grupo.';
+    } },
+  { id: 'modelo', t: 'Preditores', show: () => S.objetivo === 'modelar', ans: () => S.agrupado === 'sim' ? 'agrupado por ' + S.grupoVar : 'independentes',
+    render: () => `<h2>Quais são os preditores e como os dados se agrupam?</h2><p class="intro">Preditores numéricos ou categóricos. Lembre: cerca de 10 a 15 observações por preditor.</p>
+      <div class="fields">${fld('preditores', 'Preditores', 'Separados por vírgula.')}</div><div class="sub"><h3>Estrutura das observações</h3>` + opts('agrupado', [
+      ['nao', 'Independentes', 'Uma observação por unidade'], ['sim', 'Agrupadas', 'Vários commits por projeto, várias tarefas por desenvolvedor']]) +
+      (S.agrupado === 'sim' ? `<div class="fields" style="margin-top:14px">${fld('grupoVar', 'Variável de agrupamento', 'Entra como efeito aleatório.')}</div>` : '') + '</div>',
+    why: '<p>Commits do mesmo projeto ou tarefas do mesmo desenvolvedor não são independentes. Ignorar isso encolhe os erros-padrão e infla falsos positivos; modelos mistos resolvem.</p>', valid: () => String(S.preditores).split(',').some(s => san(s)) ? '' : 'Informe ao menos um preditor.' },
+  { id: 'normal', t: 'Normalidade', show: () => needNormal(S), ans: () => ({ sim: 'Normal', nao: 'Não normal' }[S.normal] || ''), render: renderNormal,
+    why: '<p>Shapiro-Wilk é o teste de normalidade com mais poder para amostras pequenas e médias. Com n grande ele rejeita desvios irrelevantes, por isso olhe sempre o gráfico Q-Q junto.</p><p>Teste o que o modelo supõe normal: grupos, diferenças pareadas ou resíduos, nunca a amostra inteira misturada.</p>',
+    valid: () => (S.normal ? '' : 'Informe o resultado da normalidade.') || (S.objetivo === 'associar' && !S.linear ? 'Informe se a relação parece linear.' : '') },
+  { id: 'homog', t: 'Variâncias', show: () => needHomog(S), ans: () => ({ sim: 'Homogêneas', nao: 'Diferentes' }[S.homog] || ''), render: renderHomog,
+    why: '<p>O teste de Levene centrado na mediana (Brown-Forsythe) é robusto a não normalidade. Com grupos de tamanhos diferentes, variâncias desiguais distorcem bastante o t de Student e a ANOVA clássica.</p>', valid: () => S.homog ? '' : 'Informe o resultado.' },
+  { id: 'esperadas', t: 'Frequências', show: () => needEsp(S), ans: () => ({ ok: 'Esperadas ≥ 5', baixa: 'Esperadas < 5' }[S.esp] || ''), render: renderEsp,
+    why: '<p>A aproximação qui-quadrado falha quando há células com frequência esperada baixa. A regra de Cochran: nenhuma esperada < 1 e no máximo 20% das células < 5.</p>', valid: () => S.esp ? '' : 'Informe a condição das frequências.' },
+  { id: 'resultado', t: 'Teste indicado', show: () => true, ans: () => { const r = safeRec(); return r ? r.nome : ''; }, render: renderResult, why: '', valid: () => '' }
+];
+
+function desenho() {
+  const F = fatoresDe(S); if (!F.length) return '';
+  const nb = F.filter(f => f.tipo === 'entre').length, nw = F.length - nb;
+  return (F.length === 1 ? (nw ? 'Intra · ' : 'Entre · ') + F[0].niveis.length + ' níveis' : F.map(f => f.niveis.length).join('×') + (nw && nb ? ' misto' : nw ? ' intra' : ' entre')) + (S.crossover && nw ? ' · crossover' : '');
+}
+function safeRec() { try { return recomendar(S); } catch (e) { return null; } }
+const visible = () => STEPS.filter(s => s.show());
+const step = id => STEPS.find(s => s.id === id);
+
+/* ---------- Normalidade ---------- */
+function codeNorm(ctx) {
+  const V = nm(S.vd, 'resposta'), ID = nm(S.unidade, 'participante');
+  if (ctx.modo === 'xy') { const [X, Y] = ctx.grupos; return [`shapiro.test(d$${X}); shapiro.test(d$${Y})\nplot(d$${X}, d$${Y})`, `print(stats.shapiro(d["${X}"]), stats.shapiro(d["${Y}"]))\npg.qqplot(d["${X}"])`]; }
+  if (S.objetivo === 'modelar') { const P = String(S.preditores).split(',').map(s => nm(s, '')).filter(Boolean).join(' + ') || 'x1'; return [`m <- lm(${V} ~ ${P}, data = d)\nshapiro.test(resid(m)); qqnorm(resid(m)); qqline(resid(m))\nwrite.csv(data.frame(r = resid(m)), "residuos.csv")`, `import statsmodels.formula.api as smf\nm = smf.ols("${V} ~ ${P}", data=d).fit()\nprint(stats.shapiro(m.resid)); pg.qqplot(m.resid)`]; }
+  if (S.modo === 'ref') return [`shapiro.test(d$${V}); qqnorm(d$${V}); qqline(d$${V})`, `print(stats.shapiro(d["${V}"])); pg.qqplot(d["${V}"])`];
+  const F = fatoresDe(S), Fn = F[0].nome;
+  if (ctx.modo === 'grupos') return [`d %>% group_by(${Fn}) %>% shapiro_test(${V})   # rstatix\nggpubr::ggqqplot(d, "${V}", facet.by = "${Fn}")`, `print(pg.normality(data=d, dv="${V}", group="${Fn}"))`];
+  if (ctx.modo === 'pares') return [`w <- d %>% pivot_wider(id_cols = ${ID}, names_from = ${Fn}, values_from = ${V})\nshapiro.test(w[[${q(F[0].niveis[0])}]] - w[[${q(F[0].niveis[1])}]])`, `w = d.pivot(index="${ID}", columns="${Fn}", values="${V}")\nprint(stats.shapiro(w[${q(F[0].niveis[0])}] - w[${q(F[0].niveis[1])}]))`];
+  const B = F.filter(f => f.tipo === 'entre').map(f => f.nome), W = F.filter(f => f.tipo === 'intra').map(f => f.nome);
+  return [`m <- afex::aov_ez(id = "${ID}", dv = "${V}", data = d${B.length ? `, between = c(${lst(B)})` : ''}${W.length ? `, within = c(${lst(W)})` : ''})\nr <- residuals(m)\nshapiro.test(r); qqnorm(r); qqline(r)`, `import statsmodels.formula.api as smf\nm = smf.mixedlm("${V} ~ ${F.map(f => 'C(' + f.nome + ')').join(' * ')}", d, groups=d["${ID}"]).fit()\nprint(stats.shapiro(m.resid)); pg.qqplot(m.resid)`];
+}
+function qqSvg(x) {
+  const n = x.length, s = x.slice().sort((a, b) => a - b), m = s.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(s.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1)) || 1;
+  const pts = s.map((v, i) => [STAT.qnorm((i + 1 - 0.375) / (n + 0.25)), (v - m) / sd]);
+  const lim = Math.max(2.5, ...pts.map(p => Math.max(Math.abs(p[0]), Math.abs(p[1])))) * 1.05;
+  const W = 220, H = 150, px = v => 10 + (v + lim) / (2 * lim) * (W - 20), py = v => H - 10 - (v + lim) / (2 * lim) * (H - 20);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico Q-Q"><rect x="0" y="0" width="${W}" height="${H}" fill="var(--panel)" rx="8"/><line x1="${px(-lim)}" y1="${py(-lim)}" x2="${px(lim)}" y2="${py(lim)}" stroke="var(--coral)" stroke-width="2"/>${pts.map(p => `<circle cx="${px(p[0]).toFixed(1)}" cy="${py(p[1]).toFixed(1)}" r="3.2" fill="var(--acc)"/>`).join('')}<text x="${W - 12}" y="${H - 14}" text-anchor="end" font-size="11" fill="var(--mut)">teórico</text><text x="14" y="20" font-size="11" fill="var(--mut)">observado</text></svg>`;
+}
+function computeNormal() {
+  const ctx = normCtx(S), A = +S.alpha;
+  let sets;
+  if (ctx.modo === 'pares') { const a = STAT.parse(S.dados.g0), b = STAT.parse(S.dados.g1); const n = Math.min(a.length, b.length); sets = [{ label: 'diferenças ' + ctx.grupos[0] + ' − ' + ctx.grupos[1], x: a.slice(0, n).map((v, i) => v - b[i]), aviso: a.length !== b.length ? 'As colunas têm tamanhos diferentes; usei os primeiros ' + n + ' pares.' : '' }]; }
+  else sets = ctx.grupos.map((g, i) => ({ label: g, x: STAT.parse(S.dados['g' + i]) }));
+  const res = sets.map(s => Object.assign({ label: s.label, x: s.x, aviso: s.aviso }, STAT.shapiro(s.x)));
+  if (res.every(r => !r.erro)) { S.normal = res.every(r => r.p > A) ? 'sim' : 'nao'; }
+  S.normRes = res.map(r => ({ label: r.label, n: r.n, W: r.W, p: r.p, erro: r.erro, aviso: r.aviso }));
+  return res;
+}
+function renderNormRes(res) {
+  const A = +S.alpha;
+  return '<div class="nres">' + res.map(r => r.erro ? `<div class="nr"><b>${esc(r.label)}</b><p class="bad">${esc(r.erro)}</p></div>` :
+    `<div class="nr"><b>${esc(r.label)}</b><div class="v">n = ${r.n} · W = ${fmt(r.W, 4)} · ${fp(r.p)}</div><div class="${r.p > A ? 'ok' : 'bad'}">${r.p > A ? 'Compatível com normal' : 'Rejeita normalidade'}</div>${r.x ? qqSvg(r.x) : ''}${r.aviso ? '<div class="v">' + esc(r.aviso) + '</div>' : ''}</div>`).join('') + '</div>';
+}
+function renderNormal() {
+  const ctx = normCtx(S), [cr, cp] = codeNorm(ctx), A = S.alpha;
+  const nG = S.objetivo === 'comparar' && S.modo === 'grupos' ? +S.nGrupo : +S.nTotal;
+  const tips = [];
+  if (nG > 5000) tips.push('Com n > 5000, Shapiro-Wilk não se aplica: use Anderson-Darling (nortest::ad.test) e o gráfico Q-Q.');
+  else if (nG >= 50) tips.push('Com ' + nG + ' observações por grupo, o teste detecta desvios pequenos e sem importância prática. Se o Q-Q for quase reto e não houver outliers, o caminho paramétrico costuma ser robusto (teorema central do limite).');
+  else if (nG < 10) tips.push('Com menos de 10 observações por grupo, o teste tem pouco poder: “não rejeitar” não prova normalidade. Na dúvida, o caminho não paramétrico é o mais seguro.');
+  if (S.tipoVD === 'contagem') tips.push('Contagens com média baixa (muitos zeros) quase nunca são normais.');
+  const pasteBoxes = ctx.modo === 'res' ? [['g0', 'Resíduos do modelo']] : ctx.grupos.map((g, i) => ['g' + i, ctx.modo === 'xy' ? 'Variável ' + g : ctx.modo === 'pares' ? 'Valores em ' + g + ' (na mesma ordem de ' + (S.unidade || 'participante') + ')' : (ctx.grupos.length > 1 ? 'Grupo ' : '') + g]);
+  return `<h2>Os dados seguem a distribuição normal?</h2><p class="intro">Teste ${esc(ctx.oque)} com Shapiro-Wilk, α = ${A}. Se p > α, não há evidência contra a normalidade.</p>
+  <div class="sub" style="margin-top:0;padding-top:0;border:0"><h3>Opção 1 · Cole os valores e calcule aqui</h3>
+  <p class="step-k">Separe por espaço, quebra de linha ou ponto e vírgula. Vírgula decimal funciona (12,5).</p>
+  <div class="paste">${pasteBoxes.map(([k, l]) => `<div class="fld"><label for="p_${k}">${esc(l)}</label><textarea id="p_${k}" data-d="${k}" spellcheck="false">${esc(S.dados[k] || '')}</textarea></div>`).join('')}</div>
+  <button class="btn calc" type="button" data-act="shapiro">Rodar Shapiro-Wilk</button><div id="nout">${S.normRes && S.normRes.length ? renderNormRes(S.normRes) : ''}</div></div>
+  <div class="sub"><h3>Opção 2 · Rode no R ou no Python e informe o resultado</h3>
+  <div class="codebox"><pre><code>${esc(cr)}</code></pre><button class="copy" type="button" data-copy="${esc(cr)}">Copiar</button></div>
+  <div class="codebox" style="margin-top:8px"><pre><code>${esc(cp)}</code></pre><button class="copy" type="button" data-copy="${esc(cp)}">Copiar</button></div></div>
+  ${tips.map(t => '<div class="note warn"><p>' + t + '</p></div>').join('')}
+  <div class="sub"><h3>Resultado</h3>` + opts('normal', [['sim', 'Normal', 'p > α em todos os testes e Q-Q sem desvios fortes'], ['nao', 'Não normal', 'p ≤ α em pelo menos um, ou outliers e assimetria visíveis']]) +
+    (S.objetivo === 'associar' ? `<h3 style="margin-top:20px">O gráfico de dispersão mostra relação linear?</h3>` + opts('linear', [['sim', 'Linear', 'Os pontos seguem uma reta'], ['nao', 'Não linear', 'Curva, mas sempre subindo ou sempre descendo']]) : '') + '</div>';
+}
+function renderHomog() {
+  const ctx = normCtx(S), F = fatoresDe(S), V = nm(S.vd, 'resposta');
+  const B = F.filter(f => f.tipo === 'entre').map(f => f.nome);
+  let auto = '';
+  if (F.length === 1 && ctx.modo === 'grupos') {
+    const gs = ctx.grupos.map((g, i) => STAT.parse(S.dados['g' + i]));
+    if (gs.every(g => g.length >= 2)) {
+      const r = STAT.levene(gs);
+      if (isFinite(r.F)) { if (!S.homog) S.homog = r.p > +S.alpha ? 'sim' : 'nao'; auto = `<div class="note${r.p > +S.alpha ? '' : ' warn'}"><p><b>Brown-Forsythe com os valores colados na etapa anterior:</b> F(${r.df1}, ${r.df2}) = ${fmt(r.F, 3)}, ${fp(r.p)}. ${r.p > +S.alpha ? 'Variâncias compatíveis com homogeneidade.' : 'As variâncias diferem.'}</p><p>Variâncias por grupo: ${ctx.grupos.map((g, i) => { const x = gs[i], m = x.reduce((a, b) => a + b, 0) / x.length; return esc(g) + ' = ' + fmt(x.reduce((a, b) => a + (b - m) ** 2, 0) / (x.length - 1), 2); }).join(' · ')}</p></div>`; }
+    }
+  }
+  const fx = B.join(' * ');
+  return `<h2>As variâncias dos grupos são parecidas?</h2><p class="intro">Como os dados passaram na normalidade, falta checar a homogeneidade de variâncias entre os grupos ${B.length > 1 ? 'formados pelos fatores entre-sujeitos' : ''}.</p>${auto}
+  <div class="codebox"><pre><code>${esc(`rstatix::levene_test(d, ${V} ~ ${fx})   # centrado na mediana`)}</code></pre></div>
+  <div class="codebox" style="margin-top:8px"><pre><code>${esc(`pg.homoscedasticity(data=d, dv="${V}", group="${B[0]}", method="levene")`)}</code></pre></div>
+  <div class="sub"><h3>Resultado</h3>` + opts('homog', [['sim', 'Homogêneas', 'Levene com p > α'], ['nao', 'Diferentes', 'Levene com p ≤ α, ou razão entre a maior e a menor variância > 4']]) + '</div>';
+}
+function renderEsp() {
+  let auto = '';
+  const rows = String(S.tabela || '').trim().split(/\n+/).map(l => STAT.parse(l)).filter(r => r.length);
+  if (rows.length >= 2 && rows.every(r => r.length === rows[0].length) && rows[0].length >= 2) {
+    const N = rows.flat().reduce((a, b) => a + b, 0), rt = rows.map(r => r.reduce((a, b) => a + b, 0)), ct = rows[0].map((_, j) => rows.reduce((a, r) => a + r[j], 0));
+    const e = rows.flatMap((r, i) => r.map((_, j) => rt[i] * ct[j] / N)), mn = Math.min(...e), pct = e.filter(v => v < 5).length / e.length;
+    const ok = mn >= 1 && pct <= 0.2 && !(e.length === 4 && mn < 5);
+    if (S.tabCalc !== S.tabela) { S.esp = ok ? 'ok' : 'baixa'; S.tabCalc = S.tabela; }
+    auto = `<div class="note${ok ? '' : ' warn'}"><p>Menor frequência esperada: <b>${fmt(mn, 2)}</b>; células com esperada &lt; 5: <b>${Math.round(pct * 100)}%</b>. ${ok ? 'O qui-quadrado é adequado.' : 'Use o teste exato de Fisher.'}</p></div>`;
+  }
+  return `<h2>As frequências esperadas são suficientes?</h2><p class="intro">Monte a tabela de contingência (linhas = grupos, colunas = categorias da resposta) e cole as contagens; o guia calcula as esperadas.</p>
+  <div class="fld"><label for="p_tab">Tabela de contingência</label><textarea id="p_tab" data-k="tabela" spellcheck="false" placeholder="12 8&#10;5 15" style="min-height:100px;font-family:ui-monospace,Menlo,monospace">${esc(S.tabela)}</textarea><small>Uma linha por grupo, contagens separadas por espaço.</small></div>
+  <button class="btn calc" type="button" data-act="esp">Calcular esperadas</button><div id="eout">${auto}</div>
+  <div class="sub"><h3>Resultado</h3>` + opts('esp', [['ok', 'Esperadas adequadas', 'Nenhuma < 1 e no máximo 20% < 5 (em 2×2, todas ≥ 5)'], ['baixa', 'Há esperadas baixas', 'Amostra pequena ou categorias raras']]) + '</div>';
+}
+
+/* ---------- Resultado ---------- */
+function poderHtml(p) {
+  const A = +S.alpha, za = STAT.qnorm(1 - A / 2), zb = STAT.qnorm(0.8);
+  if (!p || p.tipo === 'anova') {
+    const k = p ? p.k : 3;
+    return `<p>Para ${k} grupos, use o f de Cohen (0,10 pequeno · 0,25 médio · 0,40 grande):</p><div class="codebox"><pre><code>${esc(`pwr::pwr.anova.test(k = ${k}, f = 0.25, sig.level = ${A}, power = 0.8)\n# Python: from statsmodels.stats.power import FTestAnovaPower\n# FTestAnovaPower().solve_power(effect_size=0.25, k_groups=${k}, alpha=${A}, power=0.8)`)}</code></pre></div><p class="step-k">Para desenhos intra-sujeitos ou mistos, use G*Power ou simulação (pacote simr para modelos mistos).</p>`;
+  }
+  const n = p.tipo === 'um' ? +S.nTotal : +S.nGrupo;
+  const ind = p.tipo === 'indep';
+  const rows = [0.2, 0.5, 0.8].map(d => {
+    const pw = STAT.pnorm(d * Math.sqrt(ind ? n / 2 : n) - za);
+    const need = Math.ceil((ind ? 2 : 1) * ((za + zb) / d) ** 2 * (p.np ? 1 / 0.955 : 1));
+    return `<tr><td>${String(d).replace('.', ',')} (${d === 0.2 ? 'pequeno' : d === 0.5 ? 'médio' : 'grande'})</td><td class="n">${Math.round(pw * 100)}%</td><td class="n">${need}${ind ? ' por grupo' : ''}</td></tr>`;
+  }).join('');
+  const typ = ind ? 'two.sample' : p.tipo === 'par' ? 'paired' : 'one.sample';
+  return `<p>Com <b>${n}</b> ${ind ? 'unidades por grupo' : p.tipo === 'par' ? 'pares' : 'observações'} e α = ${A} (bilateral), o poder aproximado para cada tamanho de efeito é:</p>
+  <div class="scroll"><table class="ptab"><thead><tr><th>Efeito (d de Cohen)</th><th style="text-align:right">Poder atual</th><th style="text-align:right">n para 80% de poder</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="step-k">Aproximação normal${p.np ? ', ajustada pela eficiência relativa assintótica do teste de postos (0,955)' : ''}. Experimentos com estudantes em ES costumam ter poder baixo para efeitos pequenos e médios (Dybå et al., 2006); declare o efeito esperado antes de coletar.</p>
+  <div class="codebox"><pre><code>${esc(`pwr::pwr.t.test(d = 0.5, sig.level = ${A}, power = 0.8, type = "${typ}")\n# Python: from statsmodels.stats.power import ${ind ? 'TTestIndPower' : 'TTestPower'}\n# ${ind ? 'TTestIndPower' : 'TTestPower'}().solve_power(effect_size=0.5, alpha=${A}, power=0.8)`)}</code></pre></div>`;
+}
+function renderResult() {
+  let r; try { r = recomendar(S); } catch (e) { r = null; }
+  if (!r) return `<h2>Faltam informações</h2><p class="intro">Volte e complete as etapas anteriores. Com duas variáveis binárias, escolha “Binária” nas duas e use o qui-quadrado (associação categórica).</p>`;
+  const csv = gerarCSV(S), lines = csv.split('\n'), prev = lines.slice(0, 13).join('\n') + (lines.length > 13 ? '\n… (' + (lines.length - 1) + ' linhas no total)' : '');
+  const fmtTxt = r.formato === 'largo' ? 'Formato <b>largo</b>: uma linha por item ou respondente e uma coluna por avaliador ou item.' : 'Formato <b>longo</b> (tidy): uma linha por observação. Em medidas repetidas, cada unidade aparece em várias linhas, uma por condição.';
+  const md = `# ${S.estudo || 'Análise estatística'}\n\nTeste indicado: ${r.nome}\n${r.linha}\n\nPor quê:\n${r.porque.map(x => '- ' + x).join('\n')}\n\nPressupostos e checagens:\n${r.checks.map(x => '- ' + x).join('\n')}\n\nTamanho de efeito: ${r.efeito}\n${r.posthoc ? 'Post-hoc: ' + r.posthoc + '\n' : ''}\nModelo de relato:\n${r.relato}\n`;
+  const blocks = [['Por que este teste', r.porque], ['Pressupostos e checagens', r.checks], ['Alternativas', r.alt]];
+  return `<p class="step-k">Recomendação para ${esc(S.estudo || 'o seu estudo')}</p>
+  <div class="res-top"><div class="verdict"><p class="k">Teste indicado</p><h3>${esc(r.nome)}</h3><p>${esc(r.linha)}</p><div class="chips">${r.chips.map(c => '<span class="chip">' + esc(c) + '</span>').join('')}<span class="chip">α = ${esc(S.alpha)}</span></div></div>
+  <div><div class="blk" style="margin-top:0"><h4>Tamanho de efeito</h4><p style="margin:0">${esc(r.efeito)}</p></div>${r.posthoc ? `<div class="blk"><h4>Post-hoc</h4><p style="margin:0">${esc(r.posthoc)}</p></div>` : ''}</div></div>
+  ${blocks.map(([h, l]) => l && l.length ? `<div class="blk"><h4>${h}</h4><ul>${l.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>` : '').join('')}
+  ${S.normRes && needNormal(S) && S.normRes.length ? `<div class="blk"><h4>Normalidade calculada aqui</h4><p style="margin:0">${S.normRes.filter(x => !x.erro).map(x => esc(x.label) + ': W = ' + fmt(x.W, 4) + ', ' + fp(x.p)).join(' · ')}</p></div>` : ''}
+  <div class="tabs" role="tablist">${[['r', 'R'], ['py', 'Python'], ['pl', 'Planilha'], ['rel', 'Como relatar'], ['pw', 'Poder']].map(([k, l], i) => `<button class="tab${i === 0 ? ' on' : ''}" type="button" role="tab" data-tab="${k}">${l}</button>`).join('')}</div>
+  <div class="pane on" data-pane="r"><div class="codebox"><pre><code>${esc(r.r)}</code></pre><button class="copy" type="button" data-copy="${esc(r.r)}">Copiar</button></div></div>
+  <div class="pane" data-pane="py"><div class="codebox"><pre><code>${esc(r.py)}</code></pre><button class="copy" type="button" data-copy="${esc(r.py)}">Copiar</button></div><p class="step-k">pip install pandas pingouin scipy statsmodels scikit-posthocs lifelines</p></div>
+  <div class="pane" data-pane="pl"><p>${fmtTxt} Salve como <b>dados.csv</b> (UTF-8, vírgula como separador, ponto decimal). Nos nomes de colunas e nos rótulos dos níveis, evite acentos e espaços (com_revisao em vez de com revisão): os níveis precisam ser escritos exatamente iguais na planilha e no código.</p>
+    <div class="scroll"><table class="ptab"><thead><tr><th>Coluna</th><th>Conteúdo</th></tr></thead><tbody>${r.cols.map(([c, d]) => `<tr><td><code>${esc(c)}</code></td><td>${esc(d)}</td></tr>`).join('')}</tbody></table></div>
+    <h4 style="margin:18px 0 6px;font-family:'Inter Tight',sans-serif">Exemplo com dados simulados</h4><p class="step-k">Valores fictícios só para mostrar a estrutura; o botão copia todas as linhas.</p>
+    <div class="codebox"><pre><code>${esc(prev)}</code></pre><button class="copy" type="button" data-copy="${esc(csv)}">Copiar CSV</button></div></div>
+  <div class="pane" data-pane="rel"><p>Modelo de frase (substitua os __):</p><div class="note"><p>${esc(r.relato)}</p></div><p>Resumo completo da decisão, para o capítulo de método:</p><div class="codebox"><pre><code>${esc(md)}</code></pre><button class="copy" type="button" data-copy="${esc(md)}">Copiar</button></div></div>
+  <div class="pane" data-pane="pw">${r.poder || (S.objetivo === 'comparar' && S.modo === 'grupos') ? poderHtml(r.poder) : '<p>Para este tipo de análise, calcule o tamanho amostral por simulação ou com G*Power, a partir do efeito mínimo de interesse.</p>'}</div>`;
+}
+
+/* ---------- Render ---------- */
+function render() {
+  if (!step(cur) || !step(cur).show()) cur = 'estudo';
+  const s = step(cur), vis = visible(), idx = vis.findIndex(v => v.id === cur);
+  const st = vis.map((v, i) => {
+    const hi = hist.indexOf(v.id), done = hi >= 0, isCur = v.id === cur;
+    const an = (done || isCur) && v.id !== 'resultado' ? v.ans() : v.id === 'resultado' && isCur ? v.ans() : '';
+    return `<li class="st${done ? ' done' : ''}${isCur ? ' cur' : ''}${!done && !isCur ? ' next' : ''}">${done ? `<button class="dot" type="button" data-jump="${hi}" aria-label="Voltar para ${v.t}"></button>` : '<span class="dot"></span>'}<span class="nm">${v.t}</span><span class="an">${esc(an || '')}</span></li>`;
+  }).join('') + (S.objetivo ? '' : '<li class="st next"><span class="dot"></span><span class="nm">…</span><span class="an">depende do objetivo</span></li>');
+  $('stations').innerHTML = st;
+  const curEl = $('stations').querySelector('.cur'); if (curEl && curEl.scrollIntoView) { try { curEl.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { } }
+  $('panel').innerHTML = `<p class="step-k">Etapa ${idx + 1} de ${vis.length}${S.objetivo ? '' : '+'}</p>` + s.render() +
+    `<div class="nav"><button class="btn" type="button" data-act="back"${hist.length ? '' : ' disabled'}>← Voltar</button>${cur === 'resultado' ? '<button class="btn" type="button" data-act="reset2">Novo estudo</button>' : '<button class="btn pri" type="button" data-act="next">Avançar →</button>'}<p class="err" id="err"></p></div>`;
+  $('why').innerHTML = s.why || '';
+  facts();
+  save();
+}
+function facts() {
+  const r = [['Estudo', S.estudo || '—'], ['Unidade', S.unidade], ['Resposta', S.vd + (S.tipoVD && (S.objetivo === 'comparar' || S.objetivo === 'modelar') ? ' (' + step('vd').ans().toLowerCase() + ')' : '')], ['n', S.nTotal], ['α', S.alpha]];
+  if (S.objetivo) r.push(['Objetivo', step('objetivo').ans()]);
+  if (S.objetivo === 'comparar' && S.modo === 'grupos') r.push(['Fatores', fatoresDe(S).map(f => f.nome + ' (' + f.niveis.length + ', ' + f.tipo + ')').join('; ')], ['Por grupo', S.nGrupo]);
+  if (needNormal(S) && S.normal && hist.includes('normal')) r.push(['Normalidade', step('normal').ans()]);
+  if (needHomog(S) && S.homog && hist.includes('homog')) r.push(['Variâncias', step('homog').ans()]);
+  $('facts').innerHTML = r.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('');
+}
+function go(dir) {
+  const s = step(cur);
+  if (dir > 0) {
+    const e = s.valid(); if (e) { $('err').textContent = e; return; }
+    const vis = visible(), i = vis.findIndex(v => v.id === cur), nx = vis[i + 1];
+    if (!nx) return; hist.push(cur); cur = nx.id;
+  } else { if (!hist.length) return; cur = hist.pop(); }
+  render(); const p = $('panel'); if (p.getBoundingClientRect().top < 0) p.scrollIntoView({ block: 'start' });
+}
+
+/* ---------- Eventos ---------- */
+const panel = $('panel');
+panel.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.f != null) { S.fatores[+el.dataset.f][el.dataset.fk] = el.value; if (el.dataset.fk === 'tipo') render(); else { facts(); save(); } return; }
+  if (el.dataset.d) { S.dados[el.dataset.d] = el.value; save(); return; }
+  const k = el.dataset.k; if (!k) return;
+  S[k] = el.type === 'checkbox' ? el.checked : el.value;
+  if (k === 'ref' && typeof S.ref === 'string') S.ref = S.ref.replace(',', '.');
+  if (k === 'nTotal' && hist.indexOf('delin') < 0) { const F = S.fatores.filter(f => f.tipo === 'entre').reduce((a, f) => a * lv(f.niveis).length, 1); S.nGrupo = Math.max(2, Math.floor((+S.nTotal || 0) / F)); }
+  if (el.type === 'radio' || el.type === 'checkbox') {
+    if (k === 'objetivo') { S.normal = null; S.homog = null; S.esp = null; S.linear = null; S.normRes = null; }
+    if (k === 'tipoVD' || k === 'modo' || k === 'agrupado' || k === 'crossover') { S.normal = null; S.homog = null; S.normRes = null; }
+    render();
+  } else { facts(); save(); }
+});
+panel.addEventListener('change', e => { if (e.target.tagName === 'SELECT' && e.target.dataset.k) { S[e.target.dataset.k] = e.target.value; if (['tipoX', 'tipoY'].includes(e.target.dataset.k)) { S.normal = null; S.esp = null; } facts(); save(); } });
+panel.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const act = b.dataset.act;
+  if (act === 'next') go(1); else if (act === 'back') go(-1);
+  else if (act === 'add') { S.fatores.push({ nome: 'fator' + (S.fatores.length + 1), niveis: 'baixo, alto', tipo: 'entre' }); S.normal = null; render(); }
+  else if (act === 'rm') { S.fatores.splice(+b.dataset.i, 1); S.normal = null; render(); }
+  else if (act === 'shapiro') { const res = computeNormal(); S.homog = null; render(); const o = $('nout'); if (o) { o.innerHTML = renderNormRes(res); } }
+  else if (act === 'esp') { S.tabCalc = null; render(); }
+  else if (act === 'reset2') reset();
+  else if (b.dataset.tab) { panel.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t === b)); panel.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.pane === b.dataset.tab)); }
+  else if (b.dataset.copy != null) { const txt = b.dataset.copy; const done = () => { const o = b.textContent; b.textContent = 'Copiado'; setTimeout(() => { b.textContent = o; }, 1400); }; try { navigator.clipboard.writeText(txt).then(done, () => { b.textContent = 'Selecione e copie'; }); } catch (er) { b.textContent = 'Selecione e copie'; } }
+});
+$('stations').addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (!b) return; const i = +b.dataset.jump; cur = hist[i]; hist = hist.slice(0, i); render(); });
+function reset() { S = defaults(); cur = 'estudo'; hist = []; render(); window.scrollTo(0, 0); }
+$('reset').addEventListener('click', reset);
+document.addEventListener('keydown', e => { if (e.altKey && e.key === 'ArrowRight') go(1); if (e.altKey && e.key === 'ArrowLeft') go(-1); });
+
+document.querySelector('#ctab tbody').innerHTML = CATALOGO.map(r => `<tr>${r.map((c, i) => `<td>${i >= 3 ? '<code>' + esc(c) + '</code>' : esc(c)}</td>`).join('')}</tr>`).join('');
+render();
+}
+</script>
+</body>
+</html>
