@@ -88,6 +88,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .ftab th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:0 8px 6px 0}
 .ftab td{padding:4px 8px 4px 0;vertical-align:top}
 .ftab td:last-child{width:52px}
+.ftab select{min-width:10.5em}
 .x{width:44px;height:44px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px}
 .add{margin-top:10px;border:1px dashed var(--acc);background:transparent;color:var(--acc);border-radius:8px;padding:10px 16px;min-height:44px}
 .chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px}
@@ -100,6 +101,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .err{color:light-dark(#b3261e,#ff9b8c);font-weight:500;margin:0;flex-basis:100%}
 .note{border-left:4px solid var(--acc);background:var(--panel);padding:12px 16px;border-radius:0 10px 10px 0;margin:16px 0;font-size:15px}
 .note.warn{border-color:var(--coral)}
+.note.wohlin{margin-top:18px;background:var(--sel)}
 .note p{margin:0 0 6px}.note p:last-child{margin:0}
 aside .card{background:var(--panel);border-color:transparent}
 aside h3{font-size:18px;margin-bottom:10px}
@@ -1130,6 +1132,7 @@ const STEPS = [
       `<h2>Como os tratamentos foram distribuídos?</h2><p class="intro">Liste os fatores (variáveis independentes) e seus tratamentos (níveis). <b>Entre-sujeitos</b>: cada unidade recebe um só nível (grupos independentes). <b>Intra-sujeitos</b>: cada unidade passa por todos os níveis (medidas repetidas, pareado).</p>
       <div class="scroll"><table class="ftab"><thead><tr><th>Fator</th><th>Níveis (separados por vírgula)</th><th>Tipo</th><th></th></tr></thead><tbody>${S.fatores.map((f, i) => `<tr><td><input aria-label="Nome do fator ${i + 1}" data-f="${i}" data-fk="nome" value="${esc(f.nome)}"></td><td><input aria-label="Níveis do fator ${i + 1}" data-f="${i}" data-fk="niveis" value="${esc(f.niveis)}"></td><td><select aria-label="Tipo do fator ${i + 1}" data-f="${i}" data-fk="tipo"><option value="entre"${f.tipo === 'entre' ? ' selected' : ''}>Entre-sujeitos</option><option value="intra"${f.tipo === 'intra' ? ' selected' : ''}>Intra-sujeitos</option></select></td><td>${S.fatores.length > 1 ? `<button class="x" type="button" data-act="rm" data-i="${i}" aria-label="Remover fator">×</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
       ${S.fatores.length < 4 ? '<button class="add" type="button" data-act="add">+ Adicionar fator</button>' : ''}
+      <div class="note wohlin" id="wnote">${wnote()}</div>
       <div class="fields" style="margin-top:18px">${fld('nGrupo', 'Unidades por grupo (ou por célula)', 'Em desenho intra-sujeitos, é o número de participantes.', 'number', 'min="2" inputmode="numeric"')}</div>
       ${S.fatores.some(f => f.tipo === 'intra') ? `<label class="chk"><input type="checkbox" data-k="crossover"${S.crossover ? ' checked' : ''}><span><b>Crossover:</b> a ordem dos tratamentos foi contrabalanceada em períodos e quero modelar período e sequência (recomendado por Vegas et al., 2016).</span></label>` : ''}`,
     why: '<p>Os três princípios de projeto de Wohlin et al. (2024): <b>aleatorização</b> (sortear sujeitos para tratamentos e a ordem de aplicação), <b>bloqueio</b> (isolar fatores que não interessam, como a experiência) e <b>balanceamento</b> (mesmo número de sujeitos por tratamento).</p><p>Desenhos intra-sujeitos (cada participante usa as duas técnicas) dão mais poder com menos gente, comum em ES com estudantes, mas exigem controlar aprendizado e ordem.</p><p>Com dois ou mais fatores, o interesse costuma estar na interação, por exemplo, a técnica só ajuda os menos experientes.</p>',
@@ -1159,6 +1162,7 @@ function desenho() {
   const nb = F.filter(f => f.tipo === 'entre').length, nw = F.length - nb;
   return (F.length === 1 ? (nw ? 'Intra · ' : 'Entre · ') + F[0].niveis.length + ' níveis' : F.map(f => f.niveis.length).join('×') + (nw && nb ? ' misto' : nw ? ' intra' : ' entre')) + (S.crossover && nw ? ' · crossover' : '');
 }
+function wnote() { const pw = projetoWohlin(S); return pw ? '<p><b>Projeto-padrão de Wohlin et al. (2024):</b> ' + esc(pw) + '</p>' : ''; }
 function safeRec() { try { return recomendar(S); } catch (e) { return null; } }
 const visible = () => STEPS.filter(s => s.show());
 const step = id => STEPS.find(s => s.id === id);
@@ -1330,6 +1334,7 @@ function facts() {
   const r = [['Estudo', S.estudo || '—'], ['Unidade', S.unidade], ['Resposta', S.vd + (S.tipoVD && (S.objetivo === 'comparar' || S.objetivo === 'modelar') ? ' (' + step('vd').ans().toLowerCase() + ')' : '')], ['n', S.nTotal], ['α', S.alpha]];
   if (S.objetivo) r.push(['Objetivo', step('objetivo').ans()]);
   if (S.objetivo === 'comparar' && S.modo === 'grupos') r.push(['Fatores', fatoresDe(S).map(f => f.nome + ' (' + f.niveis.length + ', ' + f.tipo + ')').join('; ')], ['Por grupo', S.nGrupo]);
+  const pw = projetoWohlin(S); if (pw && S.modo) r.push(['Projeto (Wohlin)', pw.split(':')[0]]);
   if (needNormal(S) && S.normal && hist.includes('normal')) r.push(['Normalidade', step('normal').ans()]);
   if (needHomog(S) && S.homog && hist.includes('homog')) r.push(['Variâncias', step('homog').ans()]);
   $('facts').innerHTML = r.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('');
@@ -1348,7 +1353,7 @@ function go(dir) {
 const panel = $('panel');
 panel.addEventListener('input', e => {
   const el = e.target;
-  if (el.dataset.f != null) { S.fatores[+el.dataset.f][el.dataset.fk] = el.value; if (el.dataset.fk === 'tipo') render(); else { facts(); save(); } return; }
+  if (el.dataset.f != null) { S.fatores[+el.dataset.f][el.dataset.fk] = el.value; if (el.dataset.fk === 'tipo') render(); else { facts(); save(); const wn = $('wnote'); if (wn) wn.innerHTML = wnote(); } return; }
   if (el.dataset.d) { S.dados[el.dataset.d] = el.value; save(); return; }
   const k = el.dataset.k; if (!k) return;
   S[k] = el.type === 'checkbox' ? el.checked : el.value;
