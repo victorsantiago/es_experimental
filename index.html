@@ -145,6 +145,9 @@ aside h3{font-size:18px;margin-bottom:10px}
 .ptab th{font-size:13px;color:var(--mut);font-weight:600}
 .ptab td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ptab code{font-size:14px;font-weight:600}
+.hyp p{margin:0 0 4px;font-variant-numeric:tabular-nums}
+.h4w{font:600 16px/1.3 "Inter Tight",sans-serif;margin:20px 0 8px}
+.ptab th[style]{color:var(--ink);font-size:14px}
 </style>
 
 <style>
@@ -174,7 +177,7 @@ aside h3{font-size:18px;margin-bottom:10px}
 <section class="band cat"><div class="wrap">
   <details id="catalogo">
     <summary>Todos os testes que o guia cobre</summary>
-    <p>Referência rápida para consulta em aula ou na escrita do método. O tamanho de efeito vem ao lado porque, em ES, p-valor sem magnitude de efeito não sustenta conclusão (Kitchenham et al., 2017; Arcuri &amp; Briand, 2014).</p>
+    <p>Referência rápida para consulta em aula ou na escrita do método, organizada a partir dos projetos-padrão de Wohlin et al. (2024) e ampliada com modelos usados hoje em ES empírica. O tamanho de efeito vem ao lado porque, em ES, p-valor sem magnitude de efeito não sustenta conclusão (Kitchenham et al., 2017; Arcuri &amp; Briand, 2014).</p>
     <div class="scroll"><table class="ctab stack" id="ctab"><thead><tr><th>Teste</th><th>Quando usar</th><th>Tamanho de efeito</th><th>R</th><th>Python</th></tr></thead><tbody></tbody></table></div>
   </details>
   <p class="foot">Os cálculos de Shapiro-Wilk (algoritmo AS R94 de Royston) e Brown-Forsythe rodam no seu navegador; nenhum dado sai da página. O guia apoia a decisão, mas não substitui a leitura dos pressupostos e o julgamento do pesquisador.</p>
@@ -938,6 +941,72 @@ function gerarCSV(S) {
   return [head].concat(rows).map(r => r.map(v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(',')).join('\n');
 }
 
+/* ---------- Terminologia de Wohlin et al. (2024) ---------- */
+const ESCALA = { continua: 'Intervalar ou razão. Tempo, esforço e LOC são de razão (têm zero absoluto); escore de escala somada costuma ser tratado como intervalar.', contagem: 'Razão (contagem absoluta, zero significa ausência).', ordinal: 'Ordinal: há ordem, mas as distâncias entre categorias não são conhecidas.', binaria: 'Nominal dicotômica.', nominal: 'Nominal: categorias sem ordem.' };
+function projetoWohlin(S) {
+  if (S.objetivo !== 'comparar') return null;
+  if (S.modo === 'ref') return 'Um fator com um tratamento: a amostra é comparada a um valor de referência, sem grupo de controle.';
+  const F = fatoresDe(S); if (!F.length) return null;
+  const nb = F.filter(f => f.tipo === 'entre').length, nw = F.length - nb;
+  if (F.length === 1) {
+    const k = F[0].niveis.length, intra = F[0].tipo === 'intra';
+    if (k === 2) return intra ? (S.crossover ? 'Um fator com dois tratamentos, comparação pareada, executada como crossover: a ordem dos tratamentos varia entre sequências e períodos.' : 'Um fator com dois tratamentos, comparação pareada: cada sujeito aplica os dois tratamentos, em ordem aleatorizada.') : 'Um fator com dois tratamentos, completamente aleatorizado: cada sujeito é sorteado para um único tratamento.';
+    return intra ? 'Um fator com mais de dois tratamentos, bloco completo aleatorizado: cada sujeito é um bloco e aplica todos os tratamentos, em ordem aleatorizada.' : 'Um fator com mais de dois tratamentos, completamente aleatorizado.';
+  }
+  const mix = nw && nb ? ', com ' + nb + ' fator(es) entre-sujeitos e ' + nw + ' intra-sujeitos' : nw ? ', todos os fatores intra-sujeitos' : '';
+  if (F.every(f => f.niveis.length === 2)) return F.length === 2 ? 'Dois fatores com dois tratamentos cada: fatorial 2×2' + mix + '.' : 'Mais de dois fatores com dois tratamentos cada: fatorial 2^' + F.length + mix + '. Com muitos fatores, o fatorial fracionário reduz o número de combinações.';
+  return 'Fatorial ' + F.map(f => f.niveis.length).join('×') + mix + ', uma generalização dos projetos-padrão para fatores com mais de dois tratamentos.';
+}
+function hipoteses(S) {
+  const V = nm(S.vd, 'resposta'), t = S.tipoVD, par = isNum(t) && S.normal === 'sim';
+  if (S.objetivo === 'comparar') {
+    if (S.modo === 'ref') {
+      const ref = S.ref === '' ? (t === 'binaria' ? 0.5 : 0) : S.ref;
+      if (t === 'binaria') return [`H0: p(${V} = 1) = ${ref}`, `H1: p(${V} = 1) ≠ ${ref}`];
+      if (t === 'nominal') return [`H0: as categorias de ${V} seguem as proporções esperadas`, 'H1: pelo menos uma proporção difere da esperada'];
+      return par ? [`H0: μ(${V}) = ${ref}`, `H1: μ(${V}) ≠ ${ref}`] : [`H0: a mediana de ${V} é ${ref}`, `H1: a mediana de ${V} é diferente de ${ref}`];
+    }
+    const F = fatoresDe(S); if (!F.length) return null;
+    if (isCat(t)) return F.length === 1 ? [`H0: a distribuição de ${V} é a mesma em todos os tratamentos de ${F[0].nome}`, `H1: a distribuição de ${V} difere em pelo menos um tratamento`] : [`H0 (para cada fator e interação): o efeito sobre a chance de ${V} é nulo (OR = 1)`, 'H1: OR ≠ 1'];
+    if (F.length === 1) {
+      const L = F[0].niveis;
+      if (L.length === 2 && par && F[0].tipo === 'intra') return [`H0: μD = 0, a média das diferenças ${L[0]} − ${L[1]} em ${V} é zero`, 'H1: μD ≠ 0'];
+      if (L.length === 2) return par ? [`H0: μ(${V} | ${L[0]}) = μ(${V} | ${L[1]})`, `H1: μ(${V} | ${L[0]}) ≠ μ(${V} | ${L[1]})`] : [`H0: ${V} tem a mesma distribuição em ${L[0]} e ${L[1]}, ou seja, P(${L[0]} > ${L[1]}) = 0,5`, `H1: P(${L[0]} > ${L[1]}) ≠ 0,5`];
+      return par ? [`H0: ${L.map(l => 'μ(' + l + ')').join(' = ')}`, 'H1: pelo menos uma média difere das demais'] : [`H0: ${V} tem a mesma distribuição em ${L.join(', ')}`, 'H1: pelo menos um tratamento tende a valores maiores ou menores'];
+    }
+    return [`H0: não há efeito principal de ${F.map(f => f.nome).join(', ')} nem interação ${F.map(f => f.nome).join(' × ')} sobre ${V}`, 'H1 (uma para cada efeito): o efeito é diferente de zero'];
+  }
+  if (S.objetivo === 'associar') { const X = nm(S.nomeX, 'x'), Y = nm(S.nomeY, 'y'); return isCat(S.tipoX) && isCat(S.tipoY) ? [`H0: ${X} e ${Y} são independentes`, `H1: ${X} e ${Y} estão associadas`] : [`H0: não há associação entre ${X} e ${Y} (ρ = 0)`, `H1: ρ ≠ 0`]; }
+  if (S.objetivo === 'modelar') return [`H0 (para cada preditor): β = 0, o preditor não altera ${V} quando os demais são mantidos constantes`, 'H1: β ≠ 0'];
+  if (S.objetivo === 'sobrevivencia') { const G = nm(S.survGrupo, 'grupo'); return S.survModo === 'cox' ? [`H0: razão de riscos de ${G} = 1`, 'H1: razão de riscos ≠ 1'] : [`H0: as curvas de sobrevivência dos grupos de ${G} são iguais`, 'H1: pelo menos uma curva difere']; }
+  if (S.objetivo === 'concordancia') return ['H0: a concordância não é maior que a esperada por acaso (coeficiente = 0)', 'H1: coeficiente > 0. Aqui o que importa é a magnitude e o IC, não o p-valor.'];
+  return null;
+}
+function gqm(S) {
+  const V = S.vd || 'a variável resposta', u = S.unidade || 'participantes';
+  let obj = 'o objeto de estudo';
+  if (S.objetivo === 'comparar' && S.modo === 'grupos') { const F = fatoresDe(S); obj = F.length === 1 ? F[0].niveis.join(' e ') : F.map(f => f.nome).join(' e ') + ' e suas combinações'; }
+  if (S.objetivo === 'associar') obj = 'a relação entre ' + S.nomeX + ' e ' + S.nomeY;
+  if (S.objetivo === 'modelar') obj = 'a influência de ' + String(S.preditores || '').split(',').map(s => s.trim()).filter(Boolean).join(', ');
+  if (S.objetivo === 'concordancia') obj = 'a classificação feita pelos avaliadores';
+  if (S.objetivo === 'confiabilidade') obj = 'o instrumento de ' + (S.nItens || '') + ' itens';
+  const prop = { comparar: 'avaliar e comparar', associar: 'caracterizar', modelar: 'predizer e explicar', sobrevivencia: 'avaliar', concordancia: 'avaliar a confiabilidade', confiabilidade: 'avaliar a consistência interna' }[S.objetivo] || 'avaliar';
+  return `Analisar ${obj}\ncom o propósito de ${prop}\ncom respeito a ${S.objetivo === 'concordancia' || S.objetivo === 'confiabilidade' ? 'a confiabilidade das medidas' : V}\ndo ponto de vista do __ (pesquisador, desenvolvedor, gerente)\nno contexto de __ (${u}s, ambiente, tarefas)`;
+}
+function ameacas(S) {
+  const out = [], F = S.objetivo === 'comparar' && S.modo === 'grupos' ? fatoresDe(S) : [];
+  const nG = S.objetivo === 'comparar' && S.modo === 'grupos' ? +S.nGrupo : +S.nTotal;
+  out.push(['Baixo poder estatístico', nG < 20 ? 'Com ' + nG + (S.objetivo === 'comparar' && S.modo === 'grupos' ? ' unidades por grupo ou condição' : ' observações') + ', só efeitos grandes tendem a ser detectados. Um resultado não significativo não é evidência de ausência de efeito; reporte o tamanho de efeito com IC.' : 'Calcule o poder para o menor efeito de interesse e declare-o antes da coleta.']);
+  out.push(['Violação de pressupostos dos testes', S.normal === 'nao' ? 'A normalidade foi rejeitada e o guia indicou um teste que não depende dela; relate o Shapiro-Wilk e essa decisão.' : 'Relate como normalidade e homogeneidade foram verificadas e com qual resultado.']);
+  const multi = F.length > 1 || (F[0] && F[0].niveis.length > 2) || S.objetivo === 'modelar';
+  out.push(['Pesca e taxa de erro', multi ? 'Há várias comparações ou coeficientes: teste só as hipóteses declaradas no projeto e corrija os p-valores (Holm).' : 'Fixe hipótese, α e teste antes de ver os dados; com várias variáveis dependentes, corrija os p-valores (Holm).']);
+  out.push(['Confiabilidade das medidas', S.tipoVD === 'ordinal' || S.objetivo === 'confiabilidade' ? 'Medidas subjetivas (Likert) exigem instrumento validado e consistência interna reportada.' : 'Prefira medidas objetivas e automáticas (tempo registrado por ferramenta, defeitos por oráculo) a julgamentos manuais.']);
+  if (S.objetivo === 'comparar' && S.modo === 'grupos') out.push(['Confiabilidade da implementação dos tratamentos', 'Padronize instruções, material e treinamento para que todos os sujeitos apliquem cada tratamento do mesmo jeito.']);
+  if (F.some(f => f.tipo === 'entre')) out.push(['Heterogeneidade aleatória dos sujeitos', 'Sujeitos muito diferentes entre si (experiência, formação) aumentam a variância. Bloqueie por experiência ou use um desenho intra-sujeitos.']);
+  out.push(['Irrelevâncias aleatórias no ambiente', 'Interrupções, problemas de ferramenta ou de rede durante a sessão: registre e decida antes como tratá-los.']);
+  return out;
+}
+
 const CATALOGO = [
   ['t de Student / Welch', '2 grupos independentes, resposta contínua normal', 'd de Cohen, g de Hedges', 't.test()', 'pg.ttest()'],
   ['Mann-Whitney U', '2 grupos independentes, não normal ou ordinal', 'A12, δ de Cliff', 'wilcox.test(); effsize::VD.A()', 'pg.mwu()'],
@@ -1021,12 +1090,12 @@ const STEPS = [
     valid: () => S.objetivo ? '' : 'Escolha um objetivo.' },
   { id: 'vd', t: 'Resposta', show: () => S.objetivo === 'comparar' || S.objetivo === 'modelar', ans: () => ({ continua: 'Contínua', contagem: 'Contagem', ordinal: 'Ordinal', binaria: 'Binária', nominal: 'Nominal' }[S.tipoVD] || ''),
     render: () => `<h2>Que tipo de dado é “${esc(S.vd)}”?</h2><p class="intro">O nível de medida decide se médias fazem sentido.</p>` + opts('tipoVD', [
-      ['continua', 'Contínua', 'Tempo em minutos, esforço em horas, LOC, cobertura %, escore SUS'],
-      ['contagem', 'Contagem', 'Número de defeitos, falhas de teste, commits, cliques'],
+      ['continua', 'Contínua (intervalar ou razão)', 'Tempo em minutos, esforço em horas, LOC, cobertura %, escore SUS'],
+      ['contagem', 'Contagem (razão)', 'Número de defeitos, falhas de teste, commits, cliques'],
       ['ordinal', 'Ordinal', 'Um item Likert de 1 a 5, severidade baixa/média/alta, ranking'],
       ['binaria', 'Binária', 'Tarefa concluída sim/não, build passou, bug detectado'],
       ['nominal', 'Nominal (3+ categorias)', 'Tipo de defeito, estratégia usada, linguagem escolhida']]),
-    why: '<p>Um único item Likert é ordinal: a distância entre “concordo” e “concordo totalmente” não é necessariamente a mesma que entre “neutro” e “concordo”. A soma ou média de vários itens de uma escala validada costuma ser tratada como contínua.</p>',
+    why: '<p>Wohlin et al. (2024) classificam as medidas em quatro escalas: nominal, ordinal, intervalar e razão. A escala limita as estatísticas permitidas: média e desvio-padrão exigem pelo menos escala intervalar.</p><p>Um único item Likert é ordinal: a distância entre “concordo” e “concordo totalmente” não é necessariamente a mesma que entre “neutro” e “concordo”. A soma ou média de vários itens de uma escala validada costuma ser tratada como contínua.</p>',
     valid: () => S.tipoVD ? '' : 'Escolha o tipo de dado.' },
   { id: 'vars', t: 'Variáveis', show: () => S.objetivo === 'associar', ans: () => S.nomeX + ' × ' + S.nomeY,
     render: () => `<h2>Quais são as duas variáveis?</h2><p class="intro">Dê nome e tipo a cada uma. A ordem não importa para correlação.</p>
@@ -1058,12 +1127,12 @@ const STEPS = [
     why: '<p>No vocabulário de Wohlin et al. (2012), os fatores são as variáveis independentes que você manipula, e os níveis são os tratamentos.</p>', valid: () => S.modo ? '' : 'Escolha uma opção.' },
   { id: 'delin', t: 'Delineamento', show: () => S.objetivo === 'comparar' && !!S.modo, ans: () => S.modo === 'ref' ? 'ref. = ' + (S.ref === '' ? '—' : S.ref) : desenho(),
     render: () => S.modo === 'ref' ? `<h2>Qual é o valor de referência?</h2><p class="intro">${S.tipoVD === 'binaria' ? 'Informe a proporção esperada de sucessos, entre 0 e 1.' : S.tipoVD === 'nominal' ? 'Deixe em branco para testar proporções iguais; o código mostra como informar outras.' : 'Informe o valor contra o qual a média ou mediana será comparada.'}</p><div class="fields">${fld('ref', 'Valor de referência', '', 'text', 'inputmode="decimal"')}</div>` :
-      `<h2>Como os tratamentos foram distribuídos?</h2><p class="intro">Liste os fatores. <b>Entre-sujeitos</b>: cada unidade recebe um só nível (grupos independentes). <b>Intra-sujeitos</b>: cada unidade passa por todos os níveis (medidas repetidas, pareado).</p>
+      `<h2>Como os tratamentos foram distribuídos?</h2><p class="intro">Liste os fatores (variáveis independentes) e seus tratamentos (níveis). <b>Entre-sujeitos</b>: cada unidade recebe um só nível (grupos independentes). <b>Intra-sujeitos</b>: cada unidade passa por todos os níveis (medidas repetidas, pareado).</p>
       <div class="scroll"><table class="ftab"><thead><tr><th>Fator</th><th>Níveis (separados por vírgula)</th><th>Tipo</th><th></th></tr></thead><tbody>${S.fatores.map((f, i) => `<tr><td><input aria-label="Nome do fator ${i + 1}" data-f="${i}" data-fk="nome" value="${esc(f.nome)}"></td><td><input aria-label="Níveis do fator ${i + 1}" data-f="${i}" data-fk="niveis" value="${esc(f.niveis)}"></td><td><select aria-label="Tipo do fator ${i + 1}" data-f="${i}" data-fk="tipo"><option value="entre"${f.tipo === 'entre' ? ' selected' : ''}>Entre-sujeitos</option><option value="intra"${f.tipo === 'intra' ? ' selected' : ''}>Intra-sujeitos</option></select></td><td>${S.fatores.length > 1 ? `<button class="x" type="button" data-act="rm" data-i="${i}" aria-label="Remover fator">×</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
       ${S.fatores.length < 4 ? '<button class="add" type="button" data-act="add">+ Adicionar fator</button>' : ''}
       <div class="fields" style="margin-top:18px">${fld('nGrupo', 'Unidades por grupo (ou por célula)', 'Em desenho intra-sujeitos, é o número de participantes.', 'number', 'min="2" inputmode="numeric"')}</div>
       ${S.fatores.some(f => f.tipo === 'intra') ? `<label class="chk"><input type="checkbox" data-k="crossover"${S.crossover ? ' checked' : ''}><span><b>Crossover:</b> a ordem dos tratamentos foi contrabalanceada em períodos e quero modelar período e sequência (recomendado por Vegas et al., 2016).</span></label>` : ''}`,
-    why: '<p>Desenhos intra-sujeitos (cada participante usa as duas técnicas) dão mais poder com menos gente, comum em ES com estudantes, mas exigem controlar aprendizado e ordem.</p><p>Com dois ou mais fatores, o interesse costuma estar na interação, por exemplo, a técnica só ajuda os menos experientes.</p>',
+    why: '<p>Os três princípios de projeto de Wohlin et al. (2024): <b>aleatorização</b> (sortear sujeitos para tratamentos e a ordem de aplicação), <b>bloqueio</b> (isolar fatores que não interessam, como a experiência) e <b>balanceamento</b> (mesmo número de sujeitos por tratamento).</p><p>Desenhos intra-sujeitos (cada participante usa as duas técnicas) dão mais poder com menos gente, comum em ES com estudantes, mas exigem controlar aprendizado e ordem.</p><p>Com dois ou mais fatores, o interesse costuma estar na interação, por exemplo, a técnica só ajuda os menos experientes.</p>',
     valid: () => {
       if (S.modo === 'ref') { if (S.tipoVD === 'nominal') return ''; if (S.ref === '' || isNaN(+String(S.ref).replace(',', '.'))) return 'Informe um valor numérico.'; if (S.tipoVD === 'binaria' && (+S.ref <= 0 || +S.ref >= 1)) return 'A proporção deve estar entre 0 e 1.'; return ''; }
       for (const f of S.fatores) { if (!san(f.nome)) return 'Dê nome a todos os fatores.'; if (String(f.niveis).split(',').filter(x => x.trim()).length < 2) return 'Cada fator precisa de ao menos 2 níveis.'; }
@@ -1207,14 +1276,24 @@ function renderResult() {
   if (!r) return `<h2>Faltam informações</h2><p class="intro">Volte e complete as etapas anteriores. Com duas variáveis binárias, escolha “Binária” nas duas e use o qui-quadrado (associação categórica).</p>`;
   const csv = gerarCSV(S), lines = csv.split('\n'), prev = lines.slice(0, 13).join('\n') + (lines.length > 13 ? '\n… (' + (lines.length - 1) + ' linhas no total)' : '');
   const fmtTxt = r.formato === 'largo' ? 'Formato <b>largo</b>: uma linha por item ou respondente e uma coluna por avaliador ou item.' : 'Formato <b>longo</b> (tidy): uma linha por observação. Em medidas repetidas, cada unidade aparece em várias linhas, uma por condição.';
-  const md = `# ${S.estudo || 'Análise estatística'}\n\nTeste indicado: ${r.nome}\n${r.linha}\n\nPor quê:\n${r.porque.map(x => '- ' + x).join('\n')}\n\nPressupostos e checagens:\n${r.checks.map(x => '- ' + x).join('\n')}\n\nTamanho de efeito: ${r.efeito}\n${r.posthoc ? 'Post-hoc: ' + r.posthoc + '\n' : ''}\nModelo de relato:\n${r.relato}\n`;
+  const H = hipoteses(S), PW = projetoWohlin(S), G = gqm(S), AM = ameacas(S);
+  const Fw = S.objetivo === 'comparar' && S.modo === 'grupos' ? fatoresDe(S) : [];
+  const termos = [['Variável dependente', S.vd + (S.tipoVD && (S.objetivo === 'comparar' || S.objetivo === 'modelar') ? '. Escala: ' + ESCALA[S.tipoVD] : '')]]
+    .concat(Fw.length ? [['Fatores e tratamentos', Fw.map(f => f.nome + ': ' + f.niveis.join(', ') + (f.tipo === 'intra' ? ' (intra-sujeitos)' : ' (entre-sujeitos)')).join(' · ')]] : [])
+    .concat(S.objetivo === 'modelar' ? [['Variáveis independentes', S.preditores]] : [])
+    .concat([['Sujeitos e objetos', 'Unidade experimental: ' + S.unidade + ', n = ' + S.nTotal + '. Pessoas que aplicam os tratamentos são sujeitos; artefatos usados (programas, especificações, tarefas) são objetos. Se os objetos variam entre sujeitos, considere-os um fator de bloqueio.']])
+    .concat(PW ? [['Projeto-padrão', PW]] : [])
+    .concat(H ? [['Hipóteses', H[0] + ' · ' + H[1]]] : [])
+    .concat([['Nível de significância', 'α = ' + S.alpha + ', definido antes da coleta']]);
+  const md = `# ${S.estudo || 'Análise estatística'}\n\nTeste indicado: ${r.nome}\n${r.linha}\n${PW ? '\nProjeto (Wohlin et al., 2024): ' + PW + '\n' : ''}${H ? '\n' + H[0] + '\n' + H[1] + '\n' : ''}\nObjetivo (GQM):\n${G}\n\nPor quê:\n${r.porque.map(x => '- ' + x).join('\n')}\n\nPressupostos e checagens:\n${r.checks.map(x => '- ' + x).join('\n')}\n\nTamanho de efeito: ${r.efeito}\n${r.posthoc ? 'Post-hoc: ' + r.posthoc + '\n' : ''}\nModelo de relato:\n${r.relato}\n`;
   const blocks = [['Por que este teste', r.porque], ['Pressupostos e checagens', r.checks], ['Alternativas', r.alt]];
   return `<p class="step-k">Recomendação para ${esc(S.estudo || 'o seu estudo')}</p>
   <div class="res-top"><div class="verdict"><p class="k">Teste indicado</p><h3>${esc(r.nome)}</h3><p>${esc(r.linha)}</p><div class="chips">${r.chips.map(c => '<span class="chip">' + esc(c) + '</span>').join('')}<span class="chip">α = ${esc(S.alpha)}</span></div></div>
   <div><div class="blk" style="margin-top:0"><h4>Tamanho de efeito</h4><p style="margin:0">${esc(r.efeito)}</p></div>${r.posthoc ? `<div class="blk"><h4>Post-hoc</h4><p style="margin:0">${esc(r.posthoc)}</p></div>` : ''}</div></div>
   ${blocks.map(([h, l]) => l && l.length ? `<div class="blk"><h4>${h}</h4><ul>${l.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>` : '').join('')}
   ${S.normRes && needNormal(S) && S.normRes.length ? `<div class="blk"><h4>Normalidade calculada aqui</h4><p style="margin:0">${S.normRes.filter(x => !x.erro).map(x => esc(x.label) + ': W = ' + fmt(x.W, 4) + ', ' + fp(x.p)).join(' · ')}</p></div>` : ''}
-  <div class="tabs" role="tablist">${[['r', 'R'], ['py', 'Python'], ['pl', 'Planilha'], ['rel', 'Como relatar'], ['pw', 'Poder']].map(([k, l], i) => `<button class="tab${i === 0 ? ' on' : ''}" type="button" role="tab" data-tab="${k}">${l}</button>`).join('')}</div>
+  ${H ? `<div class="blk hyp"><h4>Hipóteses</h4><p>${esc(H[0])}</p><p>${esc(H[1])}</p><p class="step-k">Bilaterais. Uma hipótese direcional (unilateral) só vale se for declarada no projeto, antes da coleta.</p></div>` : ''}
+  <div class="tabs" role="tablist">${[['r', 'R'], ['py', 'Python'], ['pl', 'Planilha'], ['rel', 'Como relatar'], ['wo', 'Projeto (Wohlin)'], ['pw', 'Poder']].map(([k, l], i) => `<button class="tab${i === 0 ? ' on' : ''}" type="button" role="tab" data-tab="${k}">${l}</button>`).join('')}</div>
   <div class="pane on" data-pane="r"><div class="codebox"><pre><code>${esc(r.r)}</code></pre><button class="copy" type="button" data-copy="${esc(r.r)}">Copiar</button></div></div>
   <div class="pane" data-pane="py"><div class="codebox"><pre><code>${esc(r.py)}</code></pre><button class="copy" type="button" data-copy="${esc(r.py)}">Copiar</button></div><p class="step-k">pip install pandas pingouin scipy statsmodels scikit-posthocs lifelines</p></div>
   <div class="pane" data-pane="pl"><p>${fmtTxt} Salve como <b>dados.csv</b> (UTF-8, vírgula como separador, ponto decimal). Nos nomes de colunas e nos rótulos dos níveis, evite acentos e espaços (com_revisao em vez de com revisão): os níveis precisam ser escritos exatamente iguais na planilha e no código.</p>
@@ -1222,6 +1301,11 @@ function renderResult() {
     <h4 style="margin:18px 0 6px;font-family:'Inter Tight',sans-serif">Exemplo com dados simulados</h4><p class="step-k">Valores fictícios só para mostrar a estrutura; o botão copia todas as linhas.</p>
     <div class="codebox"><pre><code>${esc(prev)}</code></pre><button class="copy" type="button" data-copy="${esc(csv)}">Copiar CSV</button></div></div>
   <div class="pane" data-pane="rel"><p>Modelo de frase (substitua os __):</p><div class="note"><p>${esc(r.relato)}</p></div><p>Resumo completo da decisão, para o capítulo de método:</p><div class="codebox"><pre><code>${esc(md)}</code></pre><button class="copy" type="button" data-copy="${esc(md)}">Copiar</button></div></div>
+  <div class="pane" data-pane="wo"><p>O experimento descrito com os termos de Wohlin et al. (2024), <i>Experimentation in Software Engineering</i>, 2ª ed., para a seção de projeto do relatório.</p>
+    <div class="scroll"><table class="ptab"><tbody>${termos.map(([a, b]) => `<tr><th style="width:12em">${a}</th><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>
+    <h4 class="h4w">Objetivo no modelo GQM</h4><div class="codebox"><pre><code>${esc(G)}</code></pre><button class="copy" type="button" data-copy="${esc(G)}">Copiar</button></div>
+    <h4 class="h4w">Ameaças à validade de conclusão a discutir</h4><div class="scroll"><table class="ptab stack"><thead><tr><th>Ameaça</th><th>Neste estudo</th></tr></thead><tbody>${AM.map(([a, b]) => `<tr><td><b>${a}</b></td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="step-k">As validades interna, de construto e externa dependem do contexto do estudo (seleção dos sujeitos, operacionalização dos construtos, representatividade das tarefas) e não da escolha do teste.</p></div>
   <div class="pane" data-pane="pw">${r.poder || (S.objetivo === 'comparar' && S.modo === 'grupos') ? poderHtml(r.poder) : '<p>Para este tipo de análise, calcule o tamanho amostral por simulação ou com G*Power, a partir do efeito mínimo de interesse.</p>'}</div>`;
 }
 
