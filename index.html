@@ -148,6 +148,23 @@ aside h3{font-size:18px;margin-bottom:10px}
 .ptab td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ptab code{font-size:14px;font-weight:600}
 .hyp p{margin:0 0 4px;font-variant-numeric:tabular-nums}
+.rot{margin-top:22px;border:1px solid var(--line);border-radius:14px;padding:18px 18px 8px;background:var(--panel)}
+.rot-h{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.rot h4{font:700 20px/1.2 "Inter Tight",sans-serif;margin:0}
+.rc{position:static}
+.rsteps{list-style:none;margin:10px 0 0;padding:0}
+.rsteps li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line);position:relative}
+.rn{width:30px;height:30px;border-radius:50%;border:2px solid var(--acc);color:var(--acc);display:grid;place-items:center;font:700 14px "Inter Tight",sans-serif;background:var(--bg)}
+.rsteps li.done .rn{background:var(--acc);color:var(--bg)}
+.rsteps li.main{background:var(--band);color:#fff;border-radius:10px;padding:12px;margin:6px -6px;border:0}
+.rsteps li.main .rn{border-color:var(--coral);background:var(--coral);color:#fff}
+.rsteps li.main p,.rsteps li.main .rf{color:#d3e2f5}
+.rsteps b{display:block;font:600 16px/1.3 "Inter Tight",sans-serif}
+.rf{display:block;font-size:13px;color:var(--mut)}
+.rs{display:inline-block;margin-top:4px;background:var(--sel);color:var(--acc);border-radius:6px;padding:2px 8px;font-size:13px;font-weight:600}
+.rsteps p{margin:4px 0 0;font-size:15px;color:var(--mut)}
+.rc2{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.rc2 code{font-size:12.5px;background:var(--code);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
 .h4w{font:600 16px/1.3 "Inter Tight",sans-serif;margin:20px 0 8px}
 .ptab th[style]{color:var(--ink);font-size:14px}
 </style>
@@ -1052,6 +1069,56 @@ function ameacas(S) {
   return out;
 }
 
+/* ---------- Roteiro de análise ---------- */
+function roteiro(S0, r) {
+  const S = efetivo(S0), V = nm(S0.vd, 'resposta'), ID = nm(S0.unidade, 'participante'), t = S0.tipoVD, A = S0.alpha;
+  const F = S0.objetivo === 'comparar' && S0.modo === 'grupos' ? fatoresDe(S0) : [];
+  const Fn = F.length ? F[0].nome : null, by = F.length ? F.map(f => f.nome) : [];
+  const pv = p => p < 0.001 ? 'p < 0,001' : 'p = ' + p.toFixed(3).replace('.', ',');
+  const st = [];
+  const add = (fase, titulo, desc, rr, py, status, principal) => st.push({ fase, titulo, desc, r: rr, py, status: status || '', principal: !!principal });
+  // 1 preparação
+  add('Preparar', 'Conferir a planilha', (r.formato === 'largo' ? 'Formato largo' : 'Formato longo') + ': uma coluna por variável, níveis escritos sempre do mesmo jeito, sem linhas vazias. Conte faltantes e decida antes como tratá-los.', 'summary(d); colSums(is.na(d))', 'd.info(); print(d.isna().sum())');
+  // 2 descritivas
+  if (S0.objetivo === 'comparar' && S0.modo === 'grupos') {
+    if (isCat(t)) add('Descrever', 'Frequências por grupo', 'Tabela de contingência com contagens e porcentagens por tratamento.', `prop.table(table(d$${Fn}, d$${V}), 1)`, `pd.crosstab(d["${Fn}"], d["${V}"], normalize="index")`);
+    else add('Descrever', 'Estatística descritiva e boxplot por grupo', 'n, média e desvio-padrão, mediana e IQR de cada tratamento; boxplot para ver assimetria e valores atípicos.', `d %>% group_by(${by.join(', ')}) %>% get_summary_stats(${V})\nboxplot(${V} ~ ${by.join(' + ')}, data = d)`, `print(d.groupby(${by.length > 1 ? '[' + lst(by) + ']' : q(Fn)})["${V}"].describe())\nd.boxplot(column="${V}", by=${by.length > 1 ? '[' + lst(by) + ']' : q(Fn)})`);
+  } else if (S0.objetivo === 'comparar') add('Descrever', 'Estatística descritiva', 'n, média e desvio-padrão (ou proporção), mediana e IQR, e histograma.', `summary(d$${V}); hist(d$${V})`, `print(d["${V}"].describe()); d["${V}"].hist()`);
+  else if (S0.objetivo === 'associar') { const X = nm(S0.nomeX, 'x'), Y = nm(S0.nomeY, 'y'); add('Descrever', 'Descritivas e gráfico de dispersão', 'Resumo de cada variável e o gráfico das duas juntas, para ver forma da relação e pontos isolados.', `summary(d[, c("${X}", "${Y}")]); plot(d$${X}, d$${Y})`, `print(d[["${X}", "${Y}"]].describe()); d.plot.scatter("${X}", "${Y}")`); }
+  else if (S0.objetivo === 'modelar') { add('Descrever', 'Descritivas e correlação entre preditores', 'Distribuição da resposta e de cada preditor; correlações altas entre preditores antecipam multicolinearidade.', `summary(d); cor(select(d, where(is.numeric)))`, `print(d.describe()); print(d.select_dtypes("number").corr())`); }
+  else if (S0.objetivo === 'sobrevivencia') add('Descrever', 'Eventos e censuras por grupo', 'Quantos tiveram o evento e quantos foram censurados em cada grupo; poucos eventos limitam a análise.', `table(d$${nm(S0.survGrupo, 'grupo')}, d$${nm(S0.eventoVar, 'evento')})`, `print(pd.crosstab(d["${nm(S0.survGrupo, 'grupo')}"], d["${nm(S0.eventoVar, 'evento')}"]))`);
+  else if (S0.objetivo === 'concordancia') add('Descrever', 'Concordância bruta', 'Porcentagem de itens em que os avaliadores concordam e matriz de confusão entre pares.', `table(d$avaliador1, d$avaliador2)`, `pd.crosstab(d["avaliador1"], d["avaliador2"])`);
+  else if (S0.objetivo === 'confiabilidade') add('Descrever', 'Distribuição de cada item', 'Verifique itens com pouca variação (todos respondem o mesmo) e inverta os itens negativos.', `psych::describe(d)`, `print(d.describe())`);
+  // 3 pressupostos
+  if (needNormal(S0)) {
+    const ctx = normCtx(S0);
+    const nOut = (S0.normRes || []).reduce((a, x) => a + (x.out ? x.out.length : 0), 0);
+    add('Verificar pressupostos', 'Identificar outliers', 'Regra do boxplot (1,5·IQR) em ' + ctx.oque.replace(/ \(.*\)$/, '') + '. Decida se são erros (corrigir ou remover, documentando) ou legítimos (manter e usar método robusto).', `d %>% ${Fn ? `group_by(${Fn}) %>% ` : ''}identify_outliers(${V})`, `# q1, q3 = s.quantile([.25, .75]); fora de [q1 - 1,5·IQR, q3 + 1,5·IQR]`,
+      S0.outl ? { nao: 'Feito: nenhum outlier relevante', erro: 'Feito: ' + (nOut ? nOut + ' outlier(s), ' : '') + 'erros a corrigir ou remover', legit: 'Feito: ' + (nOut ? nOut + ' outlier(s) ' : 'outliers ') + 'legítimos, mantidos' }[S0.outl] : '');
+    const res = (S0.normRes || []).filter(x => !x.erro);
+    add('Verificar pressupostos', 'Testar a normalidade (Shapiro-Wilk)', 'Em ' + ctx.oque + ', com α = ' + A + ', e gráfico Q-Q. p > α: sem evidência contra a normalidade.', ctx.modo === 'grupos' && Fn ? `d %>% group_by(${Fn}) %>% shapiro_test(${V})` : ctx.modo === 'res' ? 'shapiro.test(residuals(modelo)); qqnorm(residuals(modelo))' : `shapiro.test(...)`, ctx.modo === 'grupos' && Fn ? `pg.normality(data=d, dv="${V}", group="${Fn}")` : 'stats.shapiro(...)',
+      S0.normal ? 'Feito: ' + (S0.normal === 'sim' ? 'normal' : 'não normal') + (res.length ? ' (' + res.map(x => x.label + ' ' + pv(x.p)).join('; ') + ')' : '') : '');
+  }
+  if (needHomog(S0)) add('Verificar pressupostos', 'Homogeneidade de variâncias (Levene / Brown-Forsythe)', 'Compara as variâncias dos grupos entre-sujeitos. Decide entre o teste clássico e a versão de Welch.', `d %>% levene_test(${V} ~ ${F.filter(f => f.tipo === 'entre').map(f => f.nome).join(' * ')})`, `pg.homoscedasticity(data=d, dv="${V}", group="${(F.find(f => f.tipo === 'entre') || {}).nome}")`, S0.homog ? 'Feito: ' + (S0.homog === 'sim' ? 'homogêneas' : 'diferentes, usar Welch') : '');
+  if (needEsp(S0)) add('Verificar pressupostos', 'Frequências esperadas', 'Nenhuma esperada < 1 e no máximo 20% abaixo de 5; senão, teste exato de Fisher.', 'chisq.test(tab)$expected', 'stats.chi2_contingency(tab)[3]', S0.esp ? 'Feito: ' + (S0.esp === 'ok' ? 'adequadas' : 'há esperadas baixas, usar Fisher') : '');
+  const W = F.filter(f => f.tipo === 'intra');
+  if (isNum(t) && S.normal === 'sim' && W.some(f => f.niveis.length >= 3) && !S0.crossover) add('Verificar pressupostos', 'Esfericidade (Mauchly)', 'Para fatores intra-sujeitos com 3 ou mais níveis. Se violada, aplique a correção de Greenhouse-Geisser (o código já aplica).', 'summary(m)   # afex mostra Mauchly e GG', `pg.sphericity(data=d, dv="${V}", within="${W[0].nome}", subject="${ID}")`);
+  if (S0.crossover && W.length) add('Verificar pressupostos', 'Período, sequência e carryover', 'Inclua período e sequência no modelo; um efeito de sequência relevante sugere carryover entre os tratamentos.', 'anova(m)   # linhas periodo e sequencia', 'print(m.summary())');
+  if (t === 'contagem' && (S.normal === 'nao' || S0.objetivo === 'modelar') && /Poisson|binomial negativ/i.test(r.nome)) add('Verificar pressupostos', 'Superdispersão e excesso de zeros', 'Dispersão de Pearson > 1,5 indica binomial negativa; muitos zeros, modelo zero-inflado.', 'sum(residuals(mp, "pearson")^2) / df.residual(mp)', '(mp.resid_pearson**2).sum() / mp.df_resid');
+  // 4 teste principal
+  add('Testar a hipótese', r.nome, 'O teste indicado. Os códigos completos estão nas abas R e Python abaixo.', '', '', '', true);
+  add('Testar a hipótese', 'Tamanho de efeito com IC95%', r.efeito, '', '');
+  if (r.posthoc) add('Testar a hipótese', 'Comparações post-hoc', r.posthoc + ' Faça só se o teste principal indicar efeito, ou se as comparações foram planejadas.', '', '');
+  // 5 diagnóstico
+  const diag = { modelar: 'Resíduos × ajustados, Q-Q dos resíduos, distância de Cook' + (t === 'continua' ? ', heterocedasticidade e VIF.' : t === 'ordinal' ? ' e teste de odds proporcionais.' : t === 'binaria' ? ', calibração (Hosmer-Lemeshow) e AUC.' : '.'), sobrevivencia: S0.survModo === 'cox' ? 'Riscos proporcionais pelos resíduos de Schoenfeld (cox.zph).' : 'Confira se as curvas se cruzam; nesse caso o log-rank perde poder.' };
+  if (diag[S0.objetivo]) add('Diagnosticar', 'Diagnóstico do modelo', diag[S0.objetivo], S0.objetivo === 'sobrevivencia' && S0.survModo === 'cox' ? 'cox.zph(m)' : 'performance::check_model(m)', S0.objetivo === 'sobrevivencia' && S0.survModo === 'cox' ? 'cph.check_assumptions(X)' : '# gráficos de m.resid', '');
+  else if (F.length > 1 || S0.crossover) add('Diagnosticar', 'Resíduos do modelo', 'Q-Q e resíduos × ajustados do modelo final; valores muito fora indicam observações influentes.', 'qqnorm(resid(m)); plot(fitted(m), resid(m))', 'pg.qqplot(m.resid)');
+  if (S0.outl === 'legit' || S0.outl === 'erro') add('Diagnosticar', 'Análise de sensibilidade', 'Rode a análise com e sem os outliers e relate se a conclusão muda.', '', '');
+  // 6 relatar
+  add('Relatar', 'Relatar resultado e ameaças', 'Estatística do teste, graus de liberdade, p-valor, tamanho de efeito com IC95%, decisões sobre outliers e pressupostos, e ameaças à validade de conclusão (aba Projeto).', '', '');
+  return st;
+}
+
 const CATALOGO = [
   ['t de Student / Welch', '2 grupos independentes, resposta contínua normal', 'd de Cohen, g de Hedges', 't.test()', 'pg.ttest()'],
   ['Mann-Whitney U', '2 grupos independentes, não normal ou ordinal', 'A12, δ de Cliff', 'wilcox.test(); effsize::VD.A()', 'pg.mwu()'],
@@ -1332,7 +1399,8 @@ function renderResult() {
   if (!r) return `<h2>Faltam informações</h2><p class="intro">Volte e complete as etapas anteriores. Com duas variáveis binárias, escolha “Binária” nas duas e use o qui-quadrado (associação categórica).</p>`;
   const csv = gerarCSV(S), lines = csv.split('\n'), prev = lines.slice(0, 13).join('\n') + (lines.length > 13 ? '\n… (' + (lines.length - 1) + ' linhas no total)' : '');
   const fmtTxt = r.formato === 'largo' ? 'Formato <b>largo</b>: uma linha por item ou respondente e uma coluna por avaliador ou item.' : 'Formato <b>longo</b> (tidy): uma linha por observação. Em medidas repetidas, cada unidade aparece em várias linhas, uma por condição.';
-  const H = hipoteses(S), PW = projetoWohlin(S), G = gqm(S), AM = ameacas(S);
+  const H = hipoteses(S), PW = projetoWohlin(S), G = gqm(S), AM = ameacas(S), RT = roteiro(S, r);
+  const rotTxt = 'Roteiro de análise' + (S.estudo ? ' · ' + S.estudo : '') + '\n\n' + RT.map((x, i) => (i + 1) + '. [' + x.fase + '] ' + x.titulo + (x.status ? ' (' + x.status + ')' : '') + '\n   ' + x.desc + (x.r ? '\n   R: ' + x.r.split('\n')[0] + '\n   Python: ' + x.py.split('\n')[0] : '')).join('\n');
   const Fw = S.objetivo === 'comparar' && S.modo === 'grupos' ? fatoresDe(S) : [];
   const termos = [['Variável dependente', S.vd + (S.tipoVD && (S.objetivo === 'comparar' || S.objetivo === 'modelar') ? '. Escala: ' + ESCALA[S.tipoVD] : '')]]
     .concat(Fw.length ? [['Fatores e tratamentos', Fw.map(f => f.nome + ': ' + f.niveis.join(', ') + (f.tipo === 'intra' ? ' (intra-sujeitos)' : ' (entre-sujeitos)')).join(' · ')]] : [])
@@ -1342,11 +1410,13 @@ function renderResult() {
     .concat(needNormal(S) && S.outl ? [['Redução do conjunto de dados', { nao: 'Nenhum outlier relevante identificado pela regra do boxplot.', erro: 'Outliers identificados como erros de medição ou registro: corrigidos ou removidos, com quantidade e motivo documentados.', legit: 'Outliers legítimos mantidos; a análise usa um método robusto e uma análise de sensibilidade com e sem eles.' }[S.outl]]] : [])
     .concat(H ? [['Hipóteses', H[0] + ' · ' + H[1]]] : [])
     .concat([['Nível de significância', 'α = ' + S.alpha + ', definido antes da coleta']]);
-  const md = `# ${S.estudo || 'Análise estatística'}\n\nTeste indicado: ${r.nome}\n${r.linha}\n${PW ? '\nProjeto (Wohlin et al., 2024): ' + PW + '\n' : ''}${H ? '\n' + H[0] + '\n' + H[1] + '\n' : ''}${needNormal(S) && S.outl ? '\nOutliers: ' + { nao: 'nenhum relevante', erro: 'erros, corrigidos ou removidos e documentados', legit: 'legítimos, mantidos, com método robusto' }[S.outl] + '\n' : ''}\nObjetivo (GQM):\n${G}\n\nPor quê:\n${r.porque.map(x => '- ' + x).join('\n')}\n\nPressupostos e checagens:\n${r.checks.map(x => '- ' + x).join('\n')}\n\nTamanho de efeito: ${r.efeito}\n${r.posthoc ? 'Post-hoc: ' + r.posthoc + '\n' : ''}\nModelo de relato:\n${r.relato}\n`;
+  const md = `# ${S.estudo || 'Análise estatística'}\n\nTeste indicado: ${r.nome}\n${r.linha}\n${PW ? '\nProjeto (Wohlin et al., 2024): ' + PW + '\n' : ''}${H ? '\n' + H[0] + '\n' + H[1] + '\n' : ''}${needNormal(S) && S.outl ? '\nOutliers: ' + { nao: 'nenhum relevante', erro: 'erros, corrigidos ou removidos e documentados', legit: 'legítimos, mantidos, com método robusto' }[S.outl] + '\n' : ''}\nObjetivo (GQM):\n${G}\n\nPor quê:\n${r.porque.map(x => '- ' + x).join('\n')}\n\nPressupostos e checagens:\n${r.checks.map(x => '- ' + x).join('\n')}\n\nTamanho de efeito: ${r.efeito}\n${r.posthoc ? 'Post-hoc: ' + r.posthoc + '\n' : ''}\nModelo de relato:\n${r.relato}\n\n${rotTxt}\n`;
   const blocks = [['Por que este teste', r.porque], ['Pressupostos e checagens', r.checks], ['Alternativas', r.alt]];
   return `<p class="step-k">Recomendação para ${esc(S.estudo || 'o seu estudo')}</p>
   <div class="res-top"><div class="verdict"><p class="k">Teste indicado</p><h3>${esc(r.nome)}</h3><p>${esc(r.linha)}</p><div class="chips">${r.chips.map(c => '<span class="chip">' + esc(c) + '</span>').join('')}<span class="chip">α = ${esc(S.alpha)}</span></div></div>
   <div><div class="blk" style="margin-top:0"><h4>Tamanho de efeito</h4><p style="margin:0">${esc(r.efeito)}</p></div>${r.posthoc ? `<div class="blk"><h4>Post-hoc</h4><p style="margin:0">${esc(r.posthoc)}</p></div>` : ''}</div></div>
+  <div class="rot"><div class="rot-h"><h4>Roteiro de análise</h4><button class="copy rc" type="button" data-copy="${esc(rotTxt)}">Copiar roteiro</button></div><p class="step-k">Os passos na ordem em que devem ser feitos, dos pressupostos ao relato. Os marcados como feitos foram verificados aqui no guia.</p>
+  <ol class="rsteps">${RT.map((x, i) => `<li class="${x.principal ? 'main' : ''}${x.status ? ' done' : ''}"><span class="rn">${i + 1}</span><div><span class="rf">${esc(x.fase)}</span><b>${esc(x.titulo)}</b>${x.status ? `<span class="rs">${esc(x.status)}</span>` : ''}<p>${esc(x.desc)}</p>${x.r ? `<div class="rc2"><code>R: ${esc(x.r.split('\n')[0])}</code><code>Python: ${esc(x.py.split('\n')[0])}</code></div>` : ''}</div></li>`).join('')}</ol></div>
   ${blocks.map(([h, l]) => l && l.length ? `<div class="blk"><h4>${h}</h4><ul>${l.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>` : '').join('')}
   ${S.normRes && needNormal(S) && S.normRes.length ? `<div class="blk"><h4>Normalidade calculada aqui</h4><p style="margin:0">${S.normRes.filter(x => !x.erro).map(x => esc(x.label) + ': W = ' + fmt(x.W, 4) + ', ' + fp(x.p)).join(' · ')}</p></div>` : ''}
   ${H ? `<div class="blk hyp"><h4>Hipóteses</h4><p>${esc(H[0])}</p><p>${esc(H[1])}</p><p class="step-k">Bilaterais. Uma hipótese direcional (unilateral) só vale se for declarada no projeto, antes da coleta.</p></div>` : ''}
