@@ -305,7 +305,15 @@ const STAT = (() => {
     });
     return out;
   }
-  return { pnorm, qnorm, shapiro, levene, parse, pF };
+  // outliers pela regra do boxplot (quantis tipo 7, como R e NumPy)
+  function outliers(x) {
+    const s = x.slice().sort((p, q) => p - q), n = s.length;
+    const qt = p => { const h = (n - 1) * p, lo = Math.floor(h); return s[lo] + (h - lo) * (s[Math.min(lo + 1, n - 1)] - s[lo]); };
+    const q1 = qt(0.25), q3 = qt(0.75), iqr = q3 - q1;
+    const lo = q1 - 1.5 * iqr, hi = q3 + 1.5 * iqr;
+    return { q1, q3, lo, hi, out: x.filter(v => v < lo || v > hi), ext: x.filter(v => v < q1 - 3 * iqr || v > q3 + 3 * iqr) };
+  }
+  return { pnorm, qnorm, shapiro, levene, parse, pF, outliers };
 })();
 
 const san = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -324,7 +332,7 @@ function defaults() {
     escala: null, nAval: 2, faltantes: false,
     nItens: 8, prefixo: 'q',
     survModo: null, tempoVar: 'dias_ate_correcao', eventoVar: 'corrigido', survGrupo: 'revisao', survNiveis: 'com_revisao, sem_revisao', covs: 'tamanho_patch',
-    normal: null, linear: null, homog: null, esp: null, dados: {}, tabela: ''
+    normal: null, outl: null, linear: null, homog: null, esp: null, dados: {}, tabela: ''
   };
 }
 
@@ -350,7 +358,7 @@ function needNormal(S) {
   return false;
 }
 function needHomog(S) {
-  if (S.objetivo !== 'comparar' || S.modo !== 'grupos' || S.normal !== 'sim' || S.crossover || !isNum(S.tipoVD)) return false;
+  if (S.objetivo !== 'comparar' || S.modo !== 'grupos' || S.normal !== 'sim' || S.outl === 'legit' || S.crossover || !isNum(S.tipoVD)) return false;
   return fatoresDe(S).some(f => f.tipo === 'entre');
 }
 function needEsp(S) {
@@ -381,7 +389,18 @@ const EF = {
 };
 function rec(o) { return Object.assign({ porque: [], checks: [], efeito: '', posthoc: '', alt: [], avisos: [], refs: [], poder: null, chips: [] }, o); }
 
-function recomendar(S) {
+function yuenCase(S) { const F = fatoresDe(S); return S.objetivo === 'comparar' && S.modo === 'grupos' && !S.crossover && F.length === 1 && F[0].tipo === 'entre' && F[0].niveis.length === 2 && isNum(S.tipoVD); }
+function efetivo(S) {
+  if (S.outl === 'legit' && S.normal === 'sim' && needNormal(S) && !yuenCase(S)) return Object.assign({}, S, { normal: 'nao', _rob: true });
+  return S;
+}
+function recomendar(S0) {
+  const S = efetivo(S0), r = recomendar0(S);
+  if (r && S._rob) r.porque.unshift('Há outliers legítimos: mesmo com normalidade, eles distorcem média, desvio-padrão e coeficientes, então o guia seguiu o caminho robusto.');
+  if (r && S0.outl === 'erro') r.checks.push('Outliers classificados como erro: corrija ou remova, registre quantos e por quê e repita a checagem de normalidade sem eles.');
+  return r;
+}
+function recomendar0(S) {
   const A = +S.alpha || 0.05, V = nm(S.vd, 'resposta'), ID = nm(S.unidade, 'participante'), t = S.tipoVD;
   const c = { A, V, ID, t };
   switch (S.objetivo) {
@@ -498,6 +517,14 @@ function umFator(S, c, f, cols, facR) {
   }
   // --- numéricas / ordinais
   if (!intra && k === 2) {
+    if (par && S.outl === 'legit') return rec({ nome: 't de Yuen (médias aparadas a 20%)', linha: 'Compara as médias aparadas de ' + V + ' entre ' + L.join(' e ') + ', resistente a outliers.', chips: [chipD, 'robusto', 'outliers legítimos'],
+      porque: ['Dois grupos independentes, dados aproximadamente normais, mas com outliers legítimos que não devem ser removidos.', 'O teste de Yuen descarta 20% de cada cauda no cálculo da média e usa a variância winsorizada, de modo que poucos valores extremos não dominam o resultado. Kitchenham et al. (2017) recomendam métodos robustos como este para dados de ES.', 'Não supõe variâncias iguais (versão de Welch).'],
+      checks: ['Independência entre unidades.', 'Relate quantos outliers havia e mostre o boxplot.', 'Com menos de 10 por grupo, a poda de 20% deixa poucos valores; prefira Mann-Whitney.'],
+      efeito: 'ξ de Wilcox (medida explicativa robusta): 0,10 pequeno · 0,30 médio · 0,50 grande. A12 de Vargha-Delaney como complemento.',
+      alt: ['Mann-Whitney U com A12.', 't de Welch com e sem os outliers, como análise de sensibilidade.'],
+      r: hR(['WRS2']) + facR + `d %>% group_by(${Fn}) %>% summarise(media_aparada = mean(${V}, trim = 0.2), mediana = median(${V}))\nyuen(${V} ~ ${Fn}, data = d, tr = 0.2)\nyuen.effect.ci(${V} ~ ${Fn}, data = d, tr = 0.2)   # xi de Wilcox com IC\n`,
+      py: hP() + A12PY + `\na, b = ${sel(L[0])}, ${sel(L[1])}\nprint(stats.trim_mean(a, 0.2), stats.trim_mean(b, 0.2))\nprint(stats.ttest_ind(a, b, equal_var=False, trim=0.2))   # t de Yuen-Welch\nprint(f"A12 = {a12(a, b):.3f}")\n`,
+      cols, relato: `Um teste t de Yuen com poda de 20% indicou que ${V} foi [maior / menor] em ${L[0]} (média aparada = __) do que em ${L[1]} (média aparada = __), Ty(__) = __, p = __, ξ = __.`, poder: { tipo: 'indep' } });
     if (par) {
       const welch = S.homog === 'nao';
       return rec({ nome: welch ? 't de Welch' : 't de Student (amostras independentes)', linha: 'Compara as médias de ' + V + ' entre ' + L.join(' e ') + '.', chips: [chipD, 'paramétrico', welch ? 'variâncias diferentes' : 'variâncias homogêneas'],
@@ -740,6 +767,20 @@ function famModelo(S, c) {
   const agTxt = ag ? 'Observações agrupadas por ' + G + ' (várias por grupo): o efeito aleatório evita tratar dados dependentes como independentes.' : 'Observações independentes.';
   const multi = 'Multicolinearidade: VIF < 5 (ideal < 2,5).';
   const epv = 'Regra prática: pelo menos 10 a 15 observações (ou eventos) por preditor.';
+  if (t === 'continua' && S._rob && !ag) return rec({ nome: 'Regressão robusta (estimador MM)', linha: 'Modela ' + V + ' reduzindo o peso das observações extremas, sem removê-las.', chips: ['modelagem', 'robusto', 'outliers legítimos'],
+    porque: ['Resíduos aproximadamente normais, mas com outliers legítimos que puxariam os coeficientes de mínimos quadrados.', 'O estimador MM dá peso menor às observações extremas e mantém boa eficiência quando não há outliers.', agTxt],
+    checks: ['Compare com o MQO: coeficientes muito diferentes indicam observações influentes.', 'Inspecione os pesos finais: peso perto de 0 significa observação tratada como outlier.', multi, epv],
+    efeito: 'Coeficientes com IC95% e R² robusto.', alt: ['MQO com e sem os outliers, como análise de sensibilidade.', 'Regressão quantílica (quantreg::rq) para modelar a mediana.'],
+    r: hR(['robustbase']) + `m <- lmrob(${V} ~ ${f}, data = d)\nsummary(m)          # coeficientes, p-valores e R² robusto\nconfint(m)\nsort(weights(m, type = "robustness"))[1:5]   # menores pesos\nsummary(lm(${V} ~ ${f}, data = d))            # comparação com MQO\n`,
+    py: hP('import statsmodels.api as sm\nimport statsmodels.formula.api as smf') + `m = smf.rlm("${V} ~ ${f}", data=d, M=sm.robust.norms.TukeyBiweight()).fit()\nprint(m.summary())\nprint(m.weights.sort_values().head())           # menores pesos\nprint(smf.ols("${V} ~ ${f}", data=d).fit().params)   # comparação com MQO\n`,
+    cols, relato: `Uma regressão robusta (estimador MM) indicou que ${Ps[0]} foi preditor [significativo / não significativo] de ${V}, β = __, IC95% [__, __], p = __; __ observações receberam peso reduzido.` });
+  if (t === 'continua' && S._rob && ag) return rec({ nome: 'Modelo linear misto robusto', linha: 'Modelo misto para ' + V + ' com observações agrupadas por ' + G + ', reduzindo o peso de outliers.', chips: ['modelagem', 'robusto', 'agrupado'],
+    porque: ['Observações agrupadas e outliers legítimos: o LMM comum seria puxado pelos valores extremos.', 'O rlmer (pacote robustlmm) limita a influência de resíduos e de efeitos aleatórios atípicos.', agTxt],
+    checks: ['Compare com o lmer comum: diferenças grandes indicam observações influentes.', multi, epv], efeito: 'Coeficientes com IC95% (aproximação normal).',
+    alt: ['LMM comum com e sem os outliers, como análise de sensibilidade.', 'GLMM Gama (link log) se os extremos vierem de assimetria à direita.'],
+    r: hR(['robustlmm', 'lme4']) + `m <- rlmer(${V} ~ ${f}${fr}, data = d)\nsummary(m)\ncf <- coef(summary(m))\ncbind(cf, p = 2 * pnorm(-abs(cf[, "t value"])))   # p aproximado\nsummary(lmer(${V} ~ ${f}${fr}, data = d))        # comparação com LMM comum\n`,
+    py: hP('import statsmodels.formula.api as smf') + `# Python não tem LMM robusto maduro: LMM comum com e sem outliers (sensibilidade)\ndef outliers(s):\n    q1, q3 = s.quantile([.25, .75]); iqr = q3 - q1\n    return (s < q1 - 1.5 * iqr) | (s > q3 + 1.5 * iqr)\nm1 = smf.mixedlm("${V} ~ ${f}", d, groups=d["${G}"]).fit()\nm0 = smf.mixedlm("${V} ~ ${f}", d[~outliers(m1.resid)], groups=d.loc[~outliers(m1.resid), "${G}"]).fit()\nprint(pd.concat({"com outliers": m1.params, "sem outliers": m0.params}, axis=1))\n`,
+    cols, relato: `Um modelo linear misto robusto (rlmer) indicou que ${Ps[0]} foi preditor [significativo / não significativo] de ${V}, β = __, IC95% [__, __]; o resultado [se manteve / mudou] na análise de sensibilidade.` });
   if (t === 'continua') {
     const nn = S.normal === 'nao';
     if (!nn) return rec({ nome: ag ? 'Modelo linear misto (LMM)' : 'Regressão linear múltipla (MQO)', linha: 'Modela ' + V + ' a partir de ' + Ps.join(', ') + '.', chips: ['modelagem', 'contínua', ag ? 'agrupado' : 'independente'],
@@ -959,7 +1000,8 @@ function projetoWohlin(S) {
   if (F.every(f => f.niveis.length === 2)) return F.length === 2 ? 'Dois fatores com dois tratamentos cada: fatorial 2×2' + mix + '.' : 'Mais de dois fatores com dois tratamentos cada: fatorial 2^' + F.length + mix + '. Com muitos fatores, o fatorial fracionário reduz o número de combinações.';
   return 'Fatorial ' + F.map(f => f.niveis.length).join('×') + mix + ', uma generalização dos projetos-padrão para fatores com mais de dois tratamentos.';
 }
-function hipoteses(S) {
+function hipoteses(S0) {
+  const S = efetivo(S0);
   const V = nm(S.vd, 'resposta'), t = S.tipoVD, par = isNum(t) && S.normal === 'sim';
   if (S.objetivo === 'comparar') {
     if (S.modo === 'ref') {
@@ -972,6 +1014,7 @@ function hipoteses(S) {
     if (isCat(t)) return F.length === 1 ? [`H0: a distribuição de ${V} é a mesma em todos os tratamentos de ${F[0].nome}`, `H1: a distribuição de ${V} difere em pelo menos um tratamento`] : [`H0 (para cada fator e interação): o efeito sobre a chance de ${V} é nulo (OR = 1)`, 'H1: OR ≠ 1'];
     if (F.length === 1) {
       const L = F[0].niveis;
+      if (L.length === 2 && par && S.outl === 'legit') return [`H0: μt(${V} | ${L[0]}) = μt(${V} | ${L[1]}), com μt = média aparada a 20%`, `H1: μt(${V} | ${L[0]}) ≠ μt(${V} | ${L[1]})`];
       if (L.length === 2 && par && F[0].tipo === 'intra') return [`H0: μD = 0, a média das diferenças ${L[0]} − ${L[1]} em ${V} é zero`, 'H1: μD ≠ 0'];
       if (L.length === 2) return par ? [`H0: μ(${V} | ${L[0]}) = μ(${V} | ${L[1]})`, `H1: μ(${V} | ${L[0]}) ≠ μ(${V} | ${L[1]})`] : [`H0: ${V} tem a mesma distribuição em ${L[0]} e ${L[1]}, ou seja, P(${L[0]} > ${L[1]}) = 0,5`, `H1: P(${L[0]} > ${L[1]}) ≠ 0,5`];
       return par ? [`H0: ${L.map(l => 'μ(' + l + ')').join(' = ')}`, 'H1: pelo menos uma média difere das demais'] : [`H0: ${V} tem a mesma distribuição em ${L.join(', ')}`, 'H1: pelo menos um tratamento tende a valores maiores ou menores'];
@@ -1015,6 +1058,7 @@ const CATALOGO = [
   ['t pareado', '2 condições na mesma unidade, diferenças normais', 'dz', 't.test(paired = TRUE)', 'pg.ttest(paired=True)'],
   ['Wilcoxon pareado', '2 condições pareadas, não normal ou ordinal', 'r, rank-bisserial', 'wilcox.test(paired = TRUE)', 'pg.wilcoxon()'],
   ['t / Wilcoxon de uma amostra', 'Amostra contra valor de referência', 'd, r', 't.test(mu =); wilcox.test(mu =)', 'pg.ttest(x, ref)'],
+  ['t de Yuen (médias aparadas)', '2 grupos independentes com outliers legítimos', 'ξ de Wilcox, A12', 'WRS2::yuen()', 'stats.ttest_ind(trim=0.2)'],
   ['ANOVA de um fator', '3+ grupos independentes, normal, variâncias iguais', 'η², ω²', 'rstatix::anova_test()', 'pg.anova()'],
   ['ANOVA de Welch', '3+ grupos, normal, variâncias diferentes', 'ω²', 'welch_anova_test()', 'pg.welch_anova()'],
   ['Kruskal-Wallis', '3+ grupos independentes, não normal ou ordinal', 'ε²', 'kruskal_test(); dunn_test()', 'pg.kruskal(); sp.posthoc_dunn()'],
@@ -1033,6 +1077,7 @@ const CATALOGO = [
   ['Spearman / Kendall τb', 'Relação monotônica, ordinal ou não normal', 'ρ, τ', 'cor.test(method =)', 'pg.corr(method="spearman")'],
   ['Ponto-bisserial / rank-bisserial', 'Binária × contínua/ordinal', 'r', 'cor.test(); cliff.delta()', 'stats.pointbiserialr()'],
   ['Regressão linear', 'Resposta contínua com vários preditores', 'β, R², f²', 'lm()', 'smf.ols()'],
+  ['Regressão robusta (MM)', 'Regressão com outliers legítimos', 'β, R² robusto', 'robustbase::lmrob()', 'smf.rlm()'],
   ['GLM Gama', 'Resposta positiva e assimétrica (tempo, esforço)', 'exp(β)', 'glm(family = Gamma)', 'smf.glm(Gamma)'],
   ['Poisson / binomial negativa', 'Contagens (defeitos, commits)', 'IRR', 'glm(poisson); MASS::glm.nb()', 'smf.negativebinomial()'],
   ['Regressão logística', 'Resposta binária', 'OR, AUC', 'glm(binomial); lme4::glmer()', 'smf.logit(); smf.gee()'],
@@ -1045,6 +1090,7 @@ const CATALOGO = [
   ['ICC / Bland-Altman', 'Notas contínuas entre avaliadores ou métodos', 'ICC', 'irr::icc()', 'pg.intraclass_corr()'],
   ['α de Cronbach / ω de McDonald', 'Consistência interna de questionário', 'α, ω', 'psych::alpha(); omega()', 'pg.cronbach_alpha()'],
   ['Shapiro-Wilk', 'Normalidade (n ≤ 5000)', 'W', 'shapiro.test()', 'stats.shapiro()'],
+  ['Regra do boxplot (1,5·IQR)', 'Identificação de outliers', '—', 'rstatix::identify_outliers()', 'quantis com pandas'],
   ['Levene / Brown-Forsythe', 'Homogeneidade de variâncias', '—', 'rstatix::levene_test()', 'pg.homoscedasticity()']
 ];
 /*LOGIC-END*/
@@ -1147,9 +1193,9 @@ const STEPS = [
       ['nao', 'Independentes', 'Uma observação por unidade'], ['sim', 'Agrupadas', 'Vários commits por projeto, várias tarefas por desenvolvedor']]) +
       (S.agrupado === 'sim' ? `<div class="fields" style="margin-top:14px">${fld('grupoVar', 'Variável de agrupamento', 'Entra como efeito aleatório.')}</div>` : '') + '</div>',
     why: '<p>Commits do mesmo projeto ou tarefas do mesmo desenvolvedor não são independentes. Ignorar isso encolhe os erros-padrão e infla falsos positivos; modelos mistos resolvem.</p>', valid: () => String(S.preditores).split(',').some(s => san(s)) ? '' : 'Informe ao menos um preditor.' },
-  { id: 'normal', t: 'Normalidade', show: () => needNormal(S), ans: () => ({ sim: 'Normal', nao: 'Não normal' }[S.normal] || ''), render: renderNormal,
-    why: '<p>Shapiro-Wilk é o teste de normalidade com mais poder para amostras pequenas e médias. Com n grande ele rejeita desvios irrelevantes, por isso olhe sempre o gráfico Q-Q junto.</p><p>Teste o que o modelo supõe normal: grupos, diferenças pareadas ou resíduos, nunca a amostra inteira misturada.</p>',
-    valid: () => (S.normal ? '' : 'Informe o resultado da normalidade.') || (S.objetivo === 'associar' && !S.linear ? 'Informe se a relação parece linear.' : '') },
+  { id: 'normal', t: 'Normalidade', show: () => needNormal(S), ans: () => ({ sim: 'Normal', nao: 'Não normal' }[S.normal] || '') + (S.outl === 'legit' ? ' · outliers' : ''), render: renderNormal,
+    why: '<p>Shapiro-Wilk é o teste de normalidade com mais poder para amostras pequenas e médias. Com n grande ele rejeita desvios irrelevantes, por isso olhe sempre o gráfico Q-Q junto.</p><p>Teste o que o modelo supõe normal: grupos, diferenças pareadas ou resíduos, nunca a amostra inteira misturada.</p><p>Um único outlier pode derrubar o Shapiro-Wilk e puxar a média. Antes de decidir o teste, descubra se ele é erro (corrija ou remova, documentando) ou um valor real (mantenha e use um método robusto). Dados de ES, como tempo e esforço, costumam ter caudas longas, e valores altos legítimos são comuns.</p>',
+    valid: () => (S.normal ? '' : 'Informe o resultado da normalidade.') || (S.outl ? '' : 'Informe a decisão sobre outliers.') || (S.objetivo === 'associar' && !S.linear ? 'Informe se a relação parece linear.' : '') },
   { id: 'homog', t: 'Variâncias', show: () => needHomog(S), ans: () => ({ sim: 'Homogêneas', nao: 'Diferentes' }[S.homog] || ''), render: renderHomog,
     why: '<p>O teste de Levene centrado na mediana (Brown-Forsythe) é robusto a não normalidade. Com grupos de tamanhos diferentes, variâncias desiguais distorcem bastante o t de Student e a ANOVA clássica.</p>', valid: () => S.homog ? '' : 'Informe o resultado.' },
   { id: 'esperadas', t: 'Frequências', show: () => needEsp(S), ans: () => ({ ok: 'Esperadas ≥ 5', baixa: 'Esperadas < 5' }[S.esp] || ''), render: renderEsp,
@@ -1170,36 +1216,40 @@ const step = id => STEPS.find(s => s.id === id);
 /* ---------- Normalidade ---------- */
 function codeNorm(ctx) {
   const V = nm(S.vd, 'resposta'), ID = nm(S.unidade, 'participante');
-  if (ctx.modo === 'xy') { const [X, Y] = ctx.grupos; return [`shapiro.test(d$${X}); shapiro.test(d$${Y})\nplot(d$${X}, d$${Y})`, `print(stats.shapiro(d["${X}"]), stats.shapiro(d["${Y}"]))\npg.qqplot(d["${X}"])`]; }
-  if (S.objetivo === 'modelar') { const P = String(S.preditores).split(',').map(s => nm(s, '')).filter(Boolean).join(' + ') || 'x1'; return [`m <- lm(${V} ~ ${P}, data = d)\nshapiro.test(resid(m)); qqnorm(resid(m)); qqline(resid(m))\nwrite.csv(data.frame(r = resid(m)), "residuos.csv")`, `import statsmodels.formula.api as smf\nm = smf.ols("${V} ~ ${P}", data=d).fit()\nprint(stats.shapiro(m.resid)); pg.qqplot(m.resid)`]; }
-  if (S.modo === 'ref') return [`shapiro.test(d$${V}); qqnorm(d$${V}); qqline(d$${V})`, `print(stats.shapiro(d["${V}"])); pg.qqplot(d["${V}"])`];
+  if (ctx.modo === 'xy') { const [X, Y] = ctx.grupos; return [`shapiro.test(d$${X}); shapiro.test(d$${Y})\nplot(d$${X}, d$${Y})\nd %>% identify_outliers(${X}); d %>% identify_outliers(${Y})   # rstatix`, `print(stats.shapiro(d["${X}"]), stats.shapiro(d["${Y}"]))\npg.qqplot(d["${X}"])\ndef outliers(s):\n    q1, q3 = s.quantile([.25, .75]); iqr = q3 - q1\n    return s[(s < q1 - 1.5 * iqr) | (s > q3 + 1.5 * iqr)]\nprint(outliers(d["${X}"]), outliers(d["${Y}"]))`]; }
+  if (S.objetivo === 'modelar') { const P = String(S.preditores).split(',').map(s => nm(s, '')).filter(Boolean).join(' + ') || 'x1'; return [`m <- lm(${V} ~ ${P}, data = d)\nshapiro.test(resid(m)); qqnorm(resid(m)); qqline(resid(m))\nwrite.csv(data.frame(r = resid(m)), "residuos.csv")\nwhich(rstatix::is_outlier(resid(m)))       # resíduos fora das cercas\nplot(m, which = 4)                          # distância de Cook`, `import statsmodels.formula.api as smf\nm = smf.ols("${V} ~ ${P}", data=d).fit()\nprint(stats.shapiro(m.resid)); pg.qqplot(m.resid)\ndef outliers(s):\n    q1, q3 = s.quantile([.25, .75]); iqr = q3 - q1\n    return s[(s < q1 - 1.5 * iqr) | (s > q3 + 1.5 * iqr)]\nprint(outliers(m.resid))\nprint(m.get_influence().cooks_distance[0].round(3))   # Cook > 4/n merece atenção`]; }
+  if (S.modo === 'ref') return [`shapiro.test(d$${V}); qqnorm(d$${V}); qqline(d$${V})\nd %>% identify_outliers(${V})   # rstatix`, `print(stats.shapiro(d["${V}"])); pg.qqplot(d["${V}"])\ndef outliers(s):\n    q1, q3 = s.quantile([.25, .75]); iqr = q3 - q1\n    return s[(s < q1 - 1.5 * iqr) | (s > q3 + 1.5 * iqr)]\nprint(outliers(d["${V}"]))`];
   const F = fatoresDe(S), Fn = F[0].nome;
-  if (ctx.modo === 'grupos') return [`d %>% group_by(${Fn}) %>% shapiro_test(${V})   # rstatix\nggpubr::ggqqplot(d, "${V}", facet.by = "${Fn}")`, `print(pg.normality(data=d, dv="${V}", group="${Fn}"))`];
-  if (ctx.modo === 'pares') return [`w <- d %>% pivot_wider(id_cols = ${ID}, names_from = ${Fn}, values_from = ${V})\nshapiro.test(w[[${q(F[0].niveis[0])}]] - w[[${q(F[0].niveis[1])}]])`, `w = d.pivot(index="${ID}", columns="${Fn}", values="${V}")\nprint(stats.shapiro(w[${q(F[0].niveis[0])}] - w[${q(F[0].niveis[1])}]))`];
+  if (ctx.modo === 'grupos') return [`d %>% group_by(${Fn}) %>% shapiro_test(${V})   # rstatix\nggpubr::ggqqplot(d, "${V}", facet.by = "${Fn}")\nd %>% group_by(${Fn}) %>% identify_outliers(${V})   # colunas is.outlier e is.extreme`, `print(pg.normality(data=d, dv="${V}", group="${Fn}"))\ndef outliers(s):\n    q1, q3 = s.quantile([.25, .75]); iqr = q3 - q1\n    return s[(s < q1 - 1.5 * iqr) | (s > q3 + 1.5 * iqr)]\nprint(d.groupby("${Fn}")["${V}"].apply(outliers))`];
+  if (ctx.modo === 'pares') return [`w <- d %>% pivot_wider(id_cols = ${ID}, names_from = ${Fn}, values_from = ${V})\ndif <- w[[${q(F[0].niveis[0])}]] - w[[${q(F[0].niveis[1])}]]\nshapiro.test(dif)\nw[rstatix::is_outlier(dif), ]                  # pares com diferença atípica`, `w = d.pivot(index="${ID}", columns="${Fn}", values="${V}")\ndif = w[${q(F[0].niveis[0])}] - w[${q(F[0].niveis[1])}]\nprint(stats.shapiro(dif))\ndef outliers(s):\n    q1, q3 = s.quantile([.25, .75]); iqr = q3 - q1\n    return s[(s < q1 - 1.5 * iqr) | (s > q3 + 1.5 * iqr)]\nprint(outliers(dif))`];
   const B = F.filter(f => f.tipo === 'entre').map(f => f.nome), W = F.filter(f => f.tipo === 'intra').map(f => f.nome);
-  return [`m <- afex::aov_ez(id = "${ID}", dv = "${V}", data = d${B.length ? `, between = c(${lst(B)})` : ''}${W.length ? `, within = c(${lst(W)})` : ''})\nr <- residuals(m)\nshapiro.test(r); qqnorm(r); qqline(r)`, `import statsmodels.formula.api as smf\nm = smf.mixedlm("${V} ~ ${F.map(f => 'C(' + f.nome + ')').join(' * ')}", d, groups=d["${ID}"]).fit()\nprint(stats.shapiro(m.resid)); pg.qqplot(m.resid)`];
+  return [`m <- afex::aov_ez(id = "${ID}", dv = "${V}", data = d${B.length ? `, between = c(${lst(B)})` : ''}${W.length ? `, within = c(${lst(W)})` : ''})\nr <- residuals(m)\nshapiro.test(r); qqnorm(r); qqline(r)\nwhich(rstatix::is_outlier(r))   # resíduos atípicos`, `import statsmodels.formula.api as smf\nm = smf.mixedlm("${V} ~ ${F.map(f => 'C(' + f.nome + ')').join(' * ')}", d, groups=d["${ID}"]).fit()\nprint(stats.shapiro(m.resid)); pg.qqplot(m.resid)\ndef outliers(s):\n    q1, q3 = s.quantile([.25, .75]); iqr = q3 - q1\n    return s[(s < q1 - 1.5 * iqr) | (s > q3 + 1.5 * iqr)]\nprint(outliers(m.resid))`];
 }
 function qqSvg(x) {
+  const ob = x.length >= 4 ? STAT.outliers(x) : null, isO = v => ob && (v < ob.lo || v > ob.hi);
   const n = x.length, s = x.slice().sort((a, b) => a - b), m = s.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(s.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1)) || 1;
-  const pts = s.map((v, i) => [STAT.qnorm((i + 1 - 0.375) / (n + 0.25)), (v - m) / sd]);
+  const pts = s.map((v, i) => [STAT.qnorm((i + 1 - 0.375) / (n + 0.25)), (v - m) / sd, v]);
   const lim = Math.max(2.5, ...pts.map(p => Math.max(Math.abs(p[0]), Math.abs(p[1])))) * 1.05;
   const W = 220, H = 150, px = v => 10 + (v + lim) / (2 * lim) * (W - 20), py = v => H - 10 - (v + lim) / (2 * lim) * (H - 20);
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico Q-Q"><rect x="0" y="0" width="${W}" height="${H}" fill="var(--panel)" rx="8"/><line x1="${px(-lim)}" y1="${py(-lim)}" x2="${px(lim)}" y2="${py(lim)}" stroke="var(--coral)" stroke-width="2"/>${pts.map(p => `<circle cx="${px(p[0]).toFixed(1)}" cy="${py(p[1]).toFixed(1)}" r="3.2" fill="var(--acc)"/>`).join('')}<text x="${W - 12}" y="${H - 14}" text-anchor="end" font-size="11" fill="var(--mut)">teórico</text><text x="14" y="20" font-size="11" fill="var(--mut)">observado</text></svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico Q-Q"><rect x="0" y="0" width="${W}" height="${H}" fill="var(--panel)" rx="8"/><line x1="${px(-lim)}" y1="${py(-lim)}" x2="${px(lim)}" y2="${py(lim)}" stroke="var(--coral)" stroke-width="2"/>${pts.map(p => `<circle cx="${px(p[0]).toFixed(1)}" cy="${py(p[1]).toFixed(1)}" r="3.2" fill="${isO(p[2]) ? 'var(--coral)' : 'var(--acc)'}"/>`).join('')}<text x="${W - 12}" y="${H - 14}" text-anchor="end" font-size="11" fill="var(--mut)">teórico</text><text x="14" y="20" font-size="11" fill="var(--mut)">observado</text></svg>`;
 }
 function computeNormal() {
   const ctx = normCtx(S), A = +S.alpha;
   let sets;
   if (ctx.modo === 'pares') { const a = STAT.parse(S.dados.g0), b = STAT.parse(S.dados.g1); const n = Math.min(a.length, b.length); sets = [{ label: 'diferenças ' + ctx.grupos[0] + ' − ' + ctx.grupos[1], x: a.slice(0, n).map((v, i) => v - b[i]), aviso: a.length !== b.length ? 'As colunas têm tamanhos diferentes; usei os primeiros ' + n + ' pares.' : '' }]; }
   else sets = ctx.grupos.map((g, i) => ({ label: g, x: STAT.parse(S.dados['g' + i]) }));
-  const res = sets.map(s => Object.assign({ label: s.label, x: s.x, aviso: s.aviso }, STAT.shapiro(s.x)));
+  const res = sets.map(s => Object.assign({ label: s.label, x: s.x, aviso: s.aviso, o: s.x.length >= 4 ? STAT.outliers(s.x) : null }, STAT.shapiro(s.x)));
+  res.forEach(r => { r.out = r.o ? r.o.out : []; r.ext = r.o ? r.o.ext : []; });
+  const nOut = res.reduce((a, r) => a + (r.o ? r.o.out.length : 0), 0);
+  if (res.every(r => !r.erro)) { if (nOut === 0) S.outl = 'nao'; else if (S.outl === 'nao') S.outl = null; }
   if (res.every(r => !r.erro)) { S.normal = res.every(r => r.p > A) ? 'sim' : 'nao'; }
-  S.normRes = res.map(r => ({ label: r.label, n: r.n, W: r.W, p: r.p, erro: r.erro, aviso: r.aviso }));
+  S.normRes = res.map(r => ({ label: r.label, x: r.x, n: r.n, W: r.W, p: r.p, erro: r.erro, aviso: r.aviso, out: r.o ? r.o.out : [], ext: r.o ? r.o.ext : [] }));
   return res;
 }
 function renderNormRes(res) {
   const A = +S.alpha;
   return '<div class="nres">' + res.map(r => r.erro ? `<div class="nr"><b>${esc(r.label)}</b><p class="bad">${esc(r.erro)}</p></div>` :
-    `<div class="nr"><b>${esc(r.label)}</b><div class="v">n = ${r.n} · W = ${fmt(r.W, 4)} · ${fp(r.p)}</div><div class="${r.p > A ? 'ok' : 'bad'}">${r.p > A ? 'Compatível com normal' : 'Rejeita normalidade'}</div>${r.x ? qqSvg(r.x) : ''}${r.aviso ? '<div class="v">' + esc(r.aviso) + '</div>' : ''}</div>`).join('') + '</div>';
+    `<div class="nr"><b>${esc(r.label)}</b><div class="v">n = ${r.n} · W = ${fmt(r.W, 4)} · ${fp(r.p)}</div><div class="${r.p > A ? 'ok' : 'bad'}">${r.p > A ? 'Compatível com normal' : 'Rejeita normalidade'}</div>${r.out && r.out.length ? `<div class="bad" style="font-weight:500;font-size:14px">${r.out.length} outlier(s): ${r.out.map(v => fmt(v, 2).replace(',00', '')).join('; ')}${r.ext && r.ext.length ? ' · ' + r.ext.length + ' extremo(s)' : ''}</div>` : (r.n ? '<div class="v">Sem outliers pela regra 1,5·IQR</div>' : '')}${r.x ? qqSvg(r.x) : ''}${r.aviso ? '<div class="v">' + esc(r.aviso) + '</div>' : ''}</div>`).join('') + '</div>';
 }
 function renderNormal() {
   const ctx = normCtx(S), [cr, cp] = codeNorm(ctx), A = S.alpha;
@@ -1220,6 +1270,8 @@ function renderNormal() {
   <div class="codebox" style="margin-top:8px"><pre><code>${esc(cp)}</code></pre><button class="copy" type="button" data-copy="${esc(cp)}">Copiar</button></div></div>
   ${tips.map(t => '<div class="note warn"><p>' + t + '</p></div>').join('')}
   <div class="sub"><h3>Resultado</h3>` + opts('normal', [['sim', 'Normal', 'p > α em todos os testes e Q-Q sem desvios fortes'], ['nao', 'Não normal', 'p ≤ α em pelo menos um, ou outliers e assimetria visíveis']]) +
+    `<h3 style="margin-top:20px">Há outliers? O que eles são?</h3><p class="step-k" style="margin-top:-4px">Regra do boxplot: abaixo de Q1 − 1,5·IQR ou acima de Q3 + 1,5·IQR; extremos a 3·IQR. Na etapa de análise, Wohlin et al. (2024) pedem para identificar outliers e decidir, com justificativa, se eles ficam (redução do conjunto de dados).</p>` + opts('outl', [['nao', 'Nenhum outlier relevante', 'Nenhum valor fora das cercas, ou só desvios pequenos'], ['erro', 'Há, e são erros', 'Erro de digitação ou de medição, participante que não seguiu o protocolo: corrija ou remova e documente'], ['legit', 'Há, e são legítimos', 'Valores reais (um desenvolvedor muito mais lento, um módulo enorme): mantenha e use um método robusto']]) +
+    (S.outl === 'erro' ? '<div class="note warn"><p>Corrija ou remova esses valores na planilha, registre quantos e por quê, e rode a normalidade de novo sem eles. Nunca remova um valor só porque ele atrapalha o resultado.</p></div>' : S.outl === 'legit' ? '<div class="note"><p>O guia vai trocar o teste paramétrico por um robusto: t de Yuen (médias aparadas) para dois grupos independentes, regressão robusta para modelos e o caminho não paramétrico nos demais casos. Como análise de sensibilidade, rode também com e sem os outliers.</p></div>' : '') +
     (S.objetivo === 'associar' ? `<h3 style="margin-top:20px">O gráfico de dispersão mostra relação linear?</h3>` + opts('linear', [['sim', 'Linear', 'Os pontos seguem uma reta'], ['nao', 'Não linear', 'Curva, mas sempre subindo ou sempre descendo']]) : '') + '</div>';
 }
 function renderHomog() {
@@ -1287,9 +1339,10 @@ function renderResult() {
     .concat(S.objetivo === 'modelar' ? [['Variáveis independentes', S.preditores]] : [])
     .concat([['Sujeitos e objetos', 'Unidade experimental: ' + S.unidade + ', n = ' + S.nTotal + '. Pessoas que aplicam os tratamentos são sujeitos; artefatos usados (programas, especificações, tarefas) são objetos. Se os objetos variam entre sujeitos, considere-os um fator de bloqueio.']])
     .concat(PW ? [['Projeto-padrão', PW]] : [])
+    .concat(needNormal(S) && S.outl ? [['Redução do conjunto de dados', { nao: 'Nenhum outlier relevante identificado pela regra do boxplot.', erro: 'Outliers identificados como erros de medição ou registro: corrigidos ou removidos, com quantidade e motivo documentados.', legit: 'Outliers legítimos mantidos; a análise usa um método robusto e uma análise de sensibilidade com e sem eles.' }[S.outl]]] : [])
     .concat(H ? [['Hipóteses', H[0] + ' · ' + H[1]]] : [])
     .concat([['Nível de significância', 'α = ' + S.alpha + ', definido antes da coleta']]);
-  const md = `# ${S.estudo || 'Análise estatística'}\n\nTeste indicado: ${r.nome}\n${r.linha}\n${PW ? '\nProjeto (Wohlin et al., 2024): ' + PW + '\n' : ''}${H ? '\n' + H[0] + '\n' + H[1] + '\n' : ''}\nObjetivo (GQM):\n${G}\n\nPor quê:\n${r.porque.map(x => '- ' + x).join('\n')}\n\nPressupostos e checagens:\n${r.checks.map(x => '- ' + x).join('\n')}\n\nTamanho de efeito: ${r.efeito}\n${r.posthoc ? 'Post-hoc: ' + r.posthoc + '\n' : ''}\nModelo de relato:\n${r.relato}\n`;
+  const md = `# ${S.estudo || 'Análise estatística'}\n\nTeste indicado: ${r.nome}\n${r.linha}\n${PW ? '\nProjeto (Wohlin et al., 2024): ' + PW + '\n' : ''}${H ? '\n' + H[0] + '\n' + H[1] + '\n' : ''}${needNormal(S) && S.outl ? '\nOutliers: ' + { nao: 'nenhum relevante', erro: 'erros, corrigidos ou removidos e documentados', legit: 'legítimos, mantidos, com método robusto' }[S.outl] + '\n' : ''}\nObjetivo (GQM):\n${G}\n\nPor quê:\n${r.porque.map(x => '- ' + x).join('\n')}\n\nPressupostos e checagens:\n${r.checks.map(x => '- ' + x).join('\n')}\n\nTamanho de efeito: ${r.efeito}\n${r.posthoc ? 'Post-hoc: ' + r.posthoc + '\n' : ''}\nModelo de relato:\n${r.relato}\n`;
   const blocks = [['Por que este teste', r.porque], ['Pressupostos e checagens', r.checks], ['Alternativas', r.alt]];
   return `<p class="step-k">Recomendação para ${esc(S.estudo || 'o seu estudo')}</p>
   <div class="res-top"><div class="verdict"><p class="k">Teste indicado</p><h3>${esc(r.nome)}</h3><p>${esc(r.linha)}</p><div class="chips">${r.chips.map(c => '<span class="chip">' + esc(c) + '</span>').join('')}<span class="chip">α = ${esc(S.alpha)}</span></div></div>
@@ -1336,6 +1389,7 @@ function facts() {
   if (S.objetivo === 'comparar' && S.modo === 'grupos') r.push(['Fatores', fatoresDe(S).map(f => f.nome + ' (' + f.niveis.length + ', ' + f.tipo + ')').join('; ')], ['Por grupo', S.nGrupo]);
   const pw = projetoWohlin(S); if (pw && S.modo) r.push(['Projeto (Wohlin)', pw.split(':')[0]]);
   if (needNormal(S) && S.normal && hist.includes('normal')) r.push(['Normalidade', step('normal').ans()]);
+  if (needNormal(S) && S.outl && hist.includes('normal')) r.push(['Outliers', { nao: 'Nenhum relevante', erro: 'Erros (remover)', legit: 'Legítimos (robusto)' }[S.outl]]);
   if (needHomog(S) && S.homog && hist.includes('homog')) r.push(['Variâncias', step('homog').ans()]);
   $('facts').innerHTML = r.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('');
 }
@@ -1360,8 +1414,8 @@ panel.addEventListener('input', e => {
   if (k === 'ref' && typeof S.ref === 'string') S.ref = S.ref.replace(',', '.');
   if (k === 'nTotal' && hist.indexOf('delin') < 0) { const F = S.fatores.filter(f => f.tipo === 'entre').reduce((a, f) => a * lv(f.niveis).length, 1); S.nGrupo = Math.max(2, Math.floor((+S.nTotal || 0) / F)); }
   if (el.type === 'radio' || el.type === 'checkbox') {
-    if (k === 'objetivo') { S.normal = null; S.homog = null; S.esp = null; S.linear = null; S.normRes = null; }
-    if (k === 'tipoVD' || k === 'modo' || k === 'agrupado' || k === 'crossover') { S.normal = null; S.homog = null; S.normRes = null; }
+    if (k === 'objetivo') { S.normal = null; S.homog = null; S.esp = null; S.linear = null; S.normRes = null; S.outl = null; }
+    if (k === 'tipoVD' || k === 'modo' || k === 'agrupado' || k === 'crossover') { S.normal = null; S.homog = null; S.normRes = null; S.outl = null; }
     render();
   } else { facts(); save(); }
 });
